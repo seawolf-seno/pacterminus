@@ -4,7 +4,15 @@
 The game is a local web page (no internet). Finishing it writes
 ~/.local/share/omaterminus/complete and reloads Hyprland; the pacos student desktop
 only binds Canvas, Omawrite, Omacalc and Desmos once that file exists.
+
+Exam mode:  omaterminus --exam foundations-final [--minutes 45]
+An exam never unlocks anything. After every command it saves the student's record
+(what they typed, their answers, no score) to ~/Documents/PacTerminus/<exam>-<user>.json;
+the teacher grades those files with tools/grade.mjs.
 """
+
+import argparse
+import re
 
 import json
 import os
@@ -24,6 +32,27 @@ WEB_DIR = os.path.join(HERE, "web")
 DATA_DIR = os.path.join(GLib.get_user_data_dir(), "omaterminus")
 CACHE_DIR = os.path.join(GLib.get_user_cache_dir(), "omaterminus")
 MARKER = os.path.join(DATA_DIR, "complete")
+
+
+def results_dir():
+    docs = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOCUMENTS)
+    return os.path.join(docs or os.path.expanduser("~/Documents"), "PacTerminus")
+
+
+def save_record(exam, record):
+    """Write the exam record next to where students keep their work, atomically."""
+    if not isinstance(record, dict) or record.get("world") != exam:
+        return
+    folder = results_dir()
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", f"{exam}-{GLib.get_user_name()}") + ".json"
+    try:
+        os.makedirs(folder, exist_ok=True)
+        tmp = os.path.join(folder, "." + name + ".tmp")
+        with open(tmp, "w") as f:
+            json.dump(record, f, indent=1)
+        os.replace(tmp, os.path.join(folder, name))
+    except OSError as e:
+        print(f"omaterminus: couldn't save exam record: {e}", file=sys.stderr)
 
 # Block every web request: the game is entirely local.
 BLOCK_WEB = json.dumps([{"trigger": {"url-filter": f"^{scheme}:"}, "action": {"type": "block"}}
@@ -49,7 +78,7 @@ def unlock():
 
 class TerminusWindow(Gtk.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title="PacTerminus")
+        super().__init__(application=app, title="PacTerminus Exam" if app.exam else "PacTerminus")
         self.set_default_size(1100, 760)
         self.set_icon_name("omaterminus")
 
@@ -93,8 +122,11 @@ class TerminusWindow(Gtk.ApplicationWindow):
 
 
 class OmaTerminus(Gtk.Application):
-    def __init__(self):
-        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.FLAGS_NONE)
+    def __init__(self, exam=None, minutes=None):
+        # An exam runs as its own app, so it opens even while the quest window is up.
+        super().__init__(application_id=APP_ID + (".Exam" if exam else ""), flags=Gio.ApplicationFlags.FLAGS_NONE)
+        self.exam = exam
+        self.minutes = minutes
 
     def do_startup(self):
         Gtk.Application.do_startup(self)
@@ -102,7 +134,10 @@ class OmaTerminus(Gtk.Application):
         self.context = WebKit2.WebContext.new_with_website_data_manager(manager)
         self.content = WebKit2.UserContentManager()
         # Tell the page who is playing and that it runs in the desktop app.
-        host = json.dumps({"user": GLib.get_user_name(), "native": True})
+        host = {"user": GLib.get_user_name(), "native": True}
+        if self.exam:
+            host.update(world=self.exam, minutes=self.minutes)
+        host = json.dumps(host)
         self.content.add_script(WebKit2.UserScript.new(
             f"window.PACTERMINUS = {host};",
             WebKit2.UserContentInjectedFrames.TOP_FRAME,
@@ -131,10 +166,32 @@ class OmaTerminus(Gtk.Application):
 
     def on_message(self, manager, result):
         value = result.get_js_value()
-        if value.is_string() and value.to_string() == "complete":
+        if not value.is_string():
+            return
+        text = value.to_string()
+        if text == "complete" and not self.exam:
             unlock()
+        elif self.exam and text.startswith("{"):
+            try:
+                msg = json.loads(text)
+            except ValueError:
+                return
+            if msg.get("type") == "exam":
+                save_record(self.exam, msg.get("record"))
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="omaterminus", description="PacTerminus, Pacifica's command-line quest.")
+    parser.add_argument("--exam", metavar="NAME", help="run an exam instead of the quest, e.g. foundations-final")
+    parser.add_argument("--minutes", type=int, metavar="N", help="time limit for the exam")
+    args = parser.parse_args()
+    if args.exam and not re.fullmatch(r"[a-z0-9-]+", args.exam):
+        parser.error("exam names are lowercase letters, numbers and dashes")
+    if args.minutes and not args.exam:
+        parser.error("--minutes only goes with --exam")
+    GLib.set_prgname(APP_ID + (".Exam" if args.exam else ""))  # Wayland app id
+    return OmaTerminus(args.exam, args.minutes).run([sys.argv[0]])
 
 
 if __name__ == "__main__":
-    GLib.set_prgname(APP_ID)  # Wayland app id, matches the .desktop file
-    sys.exit(OmaTerminus().run(sys.argv))
+    sys.exit(main())

@@ -305,7 +305,8 @@ The retreat starts Friday. Welcome to the Wolfpack."
 
 You learned: ls, cat, pwd, cd, mv, cp, mkdir, rm, grep, hidden files, ~ and full paths.`;
 
-  root.PacTerminusWorld = () => ({
+  const make = () => ({
+    id: "quest",
     version: 1,
     home: HOME,
     fs: JSON.parse(JSON.stringify(fs)),
@@ -314,4 +315,7 @@ You learned: ls, cat, pwd, cd, mv, cp, mkdir, rm, grep, hidden files, ~ and full
     ending,
     welcomeBack: "Welcome back, Seawolf. Picking up where you left off.",
   });
+
+  root.PacTerminusWorld = make;
+  (root.PacTerminusWorlds = root.PacTerminusWorlds || {}).quest = make;
 })(typeof window !== "undefined" ? window : globalThis);

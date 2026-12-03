@@ -1,0 +1,99 @@
+# Exam mode
+
+PacTerminus can run an exam instead of the quest. An exam is a world file whose tasks
+are scored, not walked through. Today there is one: `foundations-final`,
+the Technology Foundations final ("Last Issue": sort the Wolf Post's newsroom on print day).
+
+## How an exam differs from the quest
+
+- **Tasks, not steps.** `tasks` lists them; students do them in any order. Tasks say
+  what to do, not which command to type.
+- **Two kinds of task.** Some are checked by the final state of the files (a folder
+  exists, the four stories ended up in `stories/` and nowhere else). Others are
+  questions: `answer 7 tidepool` saves an answer, and answering again changes it.
+  Answers are compared loosely (case, spaces, a trailing `/` or `.` don't matter).
+- **Partial credit.** Moving three of four stories earns three quarters of the points.
+- **Hints are counted.** `hint 3` gives a nudge and records it. The world file sets
+  `hints: "off"` to turn them off, and `hintCost` to take points off per hint
+  (Foundations: hints on, no cost; your grade sheet shows how many each student used).
+- **No score on the student's screen.** The exam saves the log of what the student
+  typed, their answers and hint counts. The teacher's grader replays that log in a
+  fresh copy of the exam and scores the result, so a score can't be edited in a file.
+- **`submit`** (typed twice) hands it in; after that nothing changes. `restart` is
+  refused. With a time limit, the exam hands itself in when time runs out.
+- **Saved as it goes.** Closing the window doesn't lose work; opening the exam again
+  picks up where it was, and the clock keeps running from the first start.
+- **An exam never unlocks anything** and never writes the quest's completion marker.
+
+## Giving the exam
+
+On a student machine (pacos package installed):
+
+```sh
+omaterminus --exam foundations-final               # no time limit
+omaterminus --exam foundations-final --minutes 45  # hands itself in at 45 minutes
+```
+
+After every command the window writes the student's record to
+`~/Documents/PacTerminus/foundations-final-<username>.json`. Collect those files
+(students upload them to Canvas, or you copy them off the machines).
+
+In a browser instead (for practice, or a machine without the package), open
+`web/index.html?world=foundations-final&minutes=45`. After `submit`, a
+**Save results file** button downloads the record. Browsers don't block dev tools
+or page reloads, so use the desktop window for the real exam.
+
+In a browser, add `&user=<name>` to see that student's variant (handy for checking a
+grade): `web/index.html?world=foundations-final&user=student07`.
+
+## Grading
+
+```sh
+omaterminus-grade ~/Collected/*.json                      # one line per student
+omaterminus-grade --detail ~/Collected/*.json             # every task, answer, hint
+omaterminus-grade --csv grades.csv ~/Collected/*.json     # for the gradebook
+```
+
+(From a checkout: `node tools/grade.mjs ...`.) Needs Node. `--detail` shows each
+student's own expected answer next to anything they missed. A record is graded with
+the username inside it, so renaming the file changes nothing; editing the username
+inside it gives a different variant, and the answers stop matching. The summary marks anyone
+who didn't submit, and records taken on an older version of the exam.
+
+## Practise before exam day
+
+- `make test` plays a full-marks run, a run with common mistakes, and a timed run.
+- Take the exam yourself in a browser private window, then grade your own file.
+- Time a student or TA on it: nobody has measured how long it takes yet.
+
+## Before using it for a real grade
+
+- **Answers and the public repo.** Each student gets a variant chosen from their
+  username: the password, the print deadline, the folder the glasses are in, the
+  hidden note's name, and which story is misspelled. Copying a classmate's answers
+  scores zero on those tasks (in 30 test names, 29 had a different combination). But
+  the lists the variants are picked from are in this public repo and in
+  `/usr/share/omaterminus/web/`, so a determined student who reads the code could work
+  out their own variant. For a high-stakes exam, keep exam worlds in a private repo
+  and install them only for the exam.
+- **Records are plain JSON.** A student who knows the format could edit the log before
+  handing it in. The command log makes that hard to fake well, but it isn't signed.
+- **Untested in the pacos VM and on a Framework**, like the quest.
+
+## Changes other repos need (not made here)
+
+- **pacos:** decide how students open the exam (a launcher entry only on exam day, or a
+  keybinding). The exam runs as its own app id, `org.pacificachristian.OmaTerminus.Exam`,
+  so it opens even while the quest window is up.
+- **omaclass:** Veyon's "start program" could open `omaterminus --exam ...` on every
+  machine in the room at once, and collect `~/Documents/PacTerminus/*.json` afterwards.
+
+## Writing another exam
+
+Copy `web/exam-foundations.js`, change `id`, the map and the `exam.tasks`, add a
+`<script>` line for it in `web/index.html`, and add it to the grader's file list
+(`tools/grade.mjs`), the PKGBUILD, and `test/`. A task is either
+`{ id, points, text, answer: [...] | (normalizedAnswer) => bool, hint }` or
+`{ id, points, text, check: (g) => 0..1, hint }`, where `g.find(id)` lists the paths of
+the tracked file with that `id`, wherever the student moved it. Bump `version`
+whenever you change the map or tasks.

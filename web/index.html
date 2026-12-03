@@ -9,8 +9,9 @@
 <body>
 <header>
   <div class="bar">
-    <span class="brand">PacTerminus</span>
+    <span class="brand" id="brand">PacTerminus</span>
     <span id="chapter"></span>
+    <span id="clock" aria-label="exam time"></span>
     <span id="progress" aria-label="progress"><span id="progress-fill"></span></span>
   </div>
   <div id="goal" aria-live="polite"></div>
@@ -25,8 +26,8 @@
 <div id="done" hidden>
   <div class="card">
     <div class="badge">🐺</div>
-    <h1>Pack Pass unlocked</h1>
-    <p>Welcome to the Wolfpack. The rest of your computer is open:</p>
+    <h1 id="done-title">Pack Pass unlocked</h1>
+    <p id="done-text">Welcome to the Wolfpack. The rest of your computer is open:</p>
     <ul id="apps">
       <li><kbd>Super</kbd> + <kbd>1</kbd> Canvas</li>
       <li><kbd>Super</kbd> + <kbd>2</kbd> Omawrite</li>
@@ -34,10 +35,13 @@
       <li><kbd>Super</kbd> + <kbd>4</kbd> Desmos</li>
     </ul>
     <button id="stay">Keep exploring</button>
+    <button id="save-results" hidden>Save results file</button>
   </div>
 </div>
 <script src="engine.js"></script>
 <script src="world.js"></script>
+<script src="exam-foundations.js"></script>
+<script src="art.js"></script>
 <script src="ui.js"></script>
 </body>
 </html>

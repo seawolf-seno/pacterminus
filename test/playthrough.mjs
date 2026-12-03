@@ -30,6 +30,9 @@ assert.ok(lastOut.some((l) => l.complete), "completion signal");
 // Save/restore round trip.
 const again = globalThis.PacTerminus.createGame(globalThis.PacTerminusWorld, { save: game.save() });
 assert.ok(again.isComplete());
+// A 0.1.0 save (no world field) still loads.
+const old = game.save(); delete old.world; delete old.log;
+assert.ok(globalThis.PacTerminus.createGame(globalThis.PacTerminusWorld, { save: old }).isComplete());
 // Tab completion.
 const g2 = globalThis.PacTerminus.createGame(globalThis.PacTerminusWorld, {});
 g2.begin();

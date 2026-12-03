@@ -5,6 +5,8 @@
 
   const COMMANDS = ["ls", "cd", "pwd", "cat", "mv", "cp", "rm", "mkdir", "grep",
     "help", "hint", "man", "clear", "whoami", "history", "restart"];
+  const EXAM_COMMANDS = ["tasks", "answer", "submit", "time"];
+  const SHELL = ["ls", "cd", "pwd", "cat", "mv", "cp", "rm", "mkdir", "grep"];
 
   const MANUAL = {
     ls: "ls [-a] [place]  List what's here. -a also shows hidden names (they start with a dot).",
@@ -23,20 +25,38 @@
     whoami: "whoami  Print your name.",
     history: "history  Show the commands you've typed.",
     restart: "restart  Start the game over from the beginning.",
+    tasks: "tasks  List the exam tasks and the answers you've saved.",
+    answer: "answer <task number> <your answer>  Save an answer. Answer again to change it.",
+    submit: "submit  Hand in your exam. You can't change anything after.",
+    time: "time  Show how long you've been working (and how long is left).",
+  };
+
+  // Answers are compared loosely: case, spaces, quotes and a trailing / or . don't matter.
+  const normalize = (a) => String(a).trim().toLowerCase().replace(/^["']|["']$/g, "")
+    .replace(/\s+/g, " ").replace(/[.]$/, "").replace(/(.)\/$/, "$1");
+  const minutes = (ms) => {
+    const m = Math.max(0, Math.floor(ms / 1000));
+    return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
   };
 
   const clone = (x) => JSON.parse(JSON.stringify(x));
 
   function createGame(makeWorld, opts = {}) {
-    const world = makeWorld();
     const user = opts.user || "seawolf";
-    let s = opts.save && opts.save.version === world.version ? opts.save : fresh();
+    const world = makeWorld({ user }); // an exam picks this student's variant from the name
+    const now = opts.now || (() => Date.now());
+    const exam = world.exam || null;
+    const limit = exam && (opts.minutes || exam.minutes) ? (opts.minutes || exam.minutes) * 60000 : null;
+    let s = opts.save && opts.save.version === world.version &&
+      (opts.save.world || "quest") === world.id ? opts.save : fresh(); // 0.1.0 saves have no world: they're quest saves
     let out = [];
-    let confirmRestart = false;
+    let confirmRestart = false, confirmSubmit = false;
 
     function fresh() {
-      return { version: world.version, fs: clone(world.fs), cwd: world.home, step: 0,
-        complete: false, history: [], started: false };
+      return { world: world.id, version: world.version, fs: clone(world.fs), cwd: world.home, step: 0,
+        complete: false, history: [], started: false,
+        // exam only: every command with its time, saved answers, hints asked for
+        log: [], answers: {}, hints: {}, startedAt: null, submittedAt: null };
     }
 
     // ---- paths -----------------------------------------------------------------
@@ -93,6 +113,7 @@
         if (node.type !== "dir") return err(`cd: ${target}: that's a file, not a place. Try cat ${target}`), false;
         if (node.locked) return err(node.locked), false;
         s.cwd = abs(target);
+        out.push({ room: s.cwd });
         if (node.desc) say(node.desc, "desc");
         return true;
       },
@@ -162,11 +183,18 @@
       },
       help() {
         say("Commands you can use:", "dim");
-        for (const c of ["ls", "cd", "pwd", "cat", "mv", "cp", "rm", "mkdir", "grep"]) say("  " + MANUAL[c]);
+        for (const c of SHELL) say("  " + MANUAL[c]);
+        if (exam) {
+          say("Exam commands:", "dim");
+          for (const c of EXAM_COMMANDS) say("  " + MANUAL[c]);
+          say(`Also: ${exam.hints === "off" ? "" : "hint <task number>, "}man <command>, clear, history, whoami. Tab finishes names; ↑ repeats commands.`, "dim");
+          return true;
+        }
         say("Also: hint, man <command>, clear, history, whoami. Tab finishes names; ↑ repeats commands.", "dim");
         return true;
       },
-      hint() {
+      hint(args) {
+        if (exam) return examHint(args);
         const step = currentStep();
         say(step ? step.hint || step.goal : "You've finished! Explore as much as you like.", "hint");
         return true;
@@ -181,6 +209,7 @@
       whoami() { say(user); return true; },
       history() { s.history.forEach((h, i) => say(`${String(i + 1).padStart(4)}  ${h}`)); return true; },
       restart() {
+        if (exam) return err("restart: not during an exam. Your work so far is kept."), false;
         if (!confirmRestart) {
           confirmRestart = true;
           say("This starts the whole game over. Type restart again to confirm.", "hint");
@@ -194,6 +223,99 @@
         return true;
       },
     };
+
+    // ---- exam commands (only when the world has an exam) ---------------------------
+    const examCmds = {
+      tasks() {
+        say(`${exam.title}: ${exam.tasks.length} tasks, do them in any order. Points are in [brackets].`, "dim");
+        exam.tasks.forEach((t, i) => {
+          say(`${String(i + 1).padStart(2)}. [${t.points}] ${t.text}`, "task");
+          if (t.answer) say(s.answers[t.id] != null ? `      your answer: ${s.answers[t.id]}` : `      (answer with: answer ${i + 1} ...)`, "dim");
+        });
+        say("When you're finished, type submit.", "dim");
+        return true;
+      },
+      answer(args) {
+        const n = parseInt(args[0], 10);
+        const task = exam.tasks[n - 1];
+        if (!task) return err(`answer: which task? Example: answer 1 /some/path  (tasks lists them)`), false;
+        if (!task.answer) return err(`answer: task ${n} isn't a question; it's checked by what you do to the files.`), false;
+        const text = args.slice(1).join(" ").trim();
+        if (!text) return err(`answer: what's your answer? Example: answer ${n} something`), false;
+        s.answers[task.id] = text;
+        say(`Saved your answer to task ${n}: ${text}`, "ok");
+        return true;
+      },
+      submit() {
+        if (!confirmSubmit) {
+          confirmSubmit = true;
+          const open = exam.tasks.filter((t) => t.answer && s.answers[t.id] == null).map((t) => exam.tasks.indexOf(t) + 1);
+          if (open.length) say(`You haven't answered question${open.length > 1 ? "s" : ""} ${open.join(", ")} yet.`, "hint");
+          say("Hand in your exam for good? You can't change anything after. Type submit again to confirm.", "hint");
+          return true;
+        }
+        submit("submitted");
+        return true;
+      },
+      time() {
+        say(`Time spent: ${minutes(elapsed())}` + (limit ? `   Time left: ${minutes(timeLeft())}` : ""));
+        return true;
+      },
+    };
+
+    function examHint(args) {
+      if (exam.hints === "off") return err("hint: hints are off for this exam."), false;
+      const n = parseInt(args[0], 10);
+      const task = exam.tasks[n - 1];
+      if (!task) return err("hint: which task? Example: hint 3  (each hint is noted for your teacher)"), false;
+      s.hints[task.id] = (s.hints[task.id] || 0) + 1;
+      say(task.hint || "No hint for this one. Read the task again slowly.", "hint");
+      say("(Hint noted for your teacher.)", "dim");
+      return true;
+    }
+
+    const elapsed = () => (s.startedAt ? (s.submittedAt || now()) - s.startedAt : 0);
+    const timeLeft = () => (limit ? limit - elapsed() : Infinity);
+
+    function submit(how) {
+      if (s.submittedAt) return;
+      s.submittedAt = now();
+      s.submittedHow = how;
+      s.complete = true;
+      say(how === "time" ? "\n━━ Time's up ━━\nYour exam was handed in automatically." : "\n━━ Submitted ━━", "chapter");
+      say(exam.ending || "Your exam is handed in. Nice work.", "story");
+      out.push({ submitted: true });
+    }
+
+    // Score every task against the current files and saved answers. The student's window
+    // never shows this; the teacher's grader replays the log and calls it.
+    function score() {
+      const tasks = exam.tasks.map((t, i) => {
+        let frac;
+        if (t.answer) {
+          const given = s.answers[t.id];
+          const ok = typeof t.answer === "function" ? (a) => t.answer(normalize(a)) : (a) => t.answer.map(normalize).includes(normalize(a));
+          frac = given != null && ok(given) ? 1 : 0;
+        } else {
+          try { frac = Number(t.check(api)) || 0; } catch (e) { frac = 0; }
+        }
+        frac = Math.max(0, Math.min(1, frac));
+        const hints = s.hints[t.id] || 0;
+        const earned = Math.max(0, Math.round((t.points * frac - hints * (exam.hintCost || 0)) * 10) / 10);
+        return { n: i + 1, id: t.id, text: t.text, points: t.points, earned, answer: s.answers[t.id], expected: t.expected, question: !!t.answer, hints };
+      });
+      const total = tasks.reduce((a, t) => a + t.points, 0);
+      const earned = Math.round(tasks.reduce((a, t) => a + t.earned, 0) * 10) / 10;
+      return { earned, total, tasks };
+    }
+
+    // What the exam hands in: the log of commands, not a score. Grading replays it.
+    function record() {
+      return { kind: "pacterminus-exam", format: 1, world: world.id, worldVersion: world.version, user,
+        minutes: limit ? limit / 60000 : null, startedAt: s.startedAt, submittedAt: s.submittedAt,
+        submittedHow: s.submittedHow || null, lastAt: s.log.length ? s.log[s.log.length - 1].t : s.startedAt,
+        answers: clone(s.answers), hints: clone(s.hints), log: clone(s.log) };
+    }
 
     function hasFixed(node) {
       if (node.fixed) return true;
@@ -232,7 +354,15 @@
 
     // ---- story -----------------------------------------------------------------
     const currentStep = () => world.steps[s.step];
-    const api = { get, exists, abs, home: world.home, cwd: () => s.cwd };
+    function find(id) {
+      const found = [];
+      (function walk(node, path) {
+        if (node.id === id) found.push(path || "/");
+        if (node.type === "dir") for (const [n, c] of Object.entries(node.children)) walk(c, path + "/" + n);
+      })(s.fs, "");
+      return found;
+    }
+    const api = { get, exists, abs, find, home: world.home, cwd: () => s.cwd };
 
     function startStep() {
       const step = currentStep();
@@ -262,26 +392,43 @@
     }
 
     function intro() {
+      out.push({ room: s.cwd });
       say(world.intro, "story");
-      startStep();
       s.started = true;
+      if (exam) {
+        s.startedAt = now();
+        examCmds.tasks();
+        return;
+      }
+      startStep();
     }
 
     // ---- public ----------------------------------------------------------------
     function run(line) {
       out = [];
       const text = line.trim();
+      if (exam && s.submittedAt) {
+        if (text) say("Your exam is handed in. You can close this window.", "hint");
+        return out;
+      }
+      if (exam && timeLeft() <= 0) { submit("time"); return out; }
       if (text) s.history.push(text);
       if (s.history.length > 200) s.history.shift();
+      if (exam && text) {
+        s.log.push({ t: now(), line: text });
+        if (s.log.length > 5000) s.log.shift();
+      }
       const [cmd, ...args] = tokenize(text);
       if (!cmd) return out;
       if (cmd !== "restart") confirmRestart = false;
+      if (cmd !== "submit") confirmSubmit = false;
       let ok = false;
       if (cmds[cmd]) ok = cmds[cmd](args) !== false;
+      else if (exam && examCmds[cmd]) ok = examCmds[cmd](args) !== false;
       else if (cmd === "sudo") err("Nice try. Seawolves earn their privileges here. 🐺");
-      else if (cmd === "exit" || cmd === "logout") say("Finish the quest first — then the rest of your computer unlocks.", "hint");
+      else if (cmd === "exit" || cmd === "logout") say(exam ? "Type submit to hand in your exam." : "Finish the quest first — then the rest of your computer unlocks.", "hint");
       else err(`${cmd}: command not found. Type help to see what you can use.`);
-      if (!s.complete || currentStep()) checkProgress({ cmd, args, ok, cwd: s.cwd });
+      if (!exam && (!s.complete || currentStep())) checkProgress({ cmd, args, ok, cwd: s.cwd });
       return out;
     }
 
@@ -293,7 +440,7 @@
       const toks = line.split(/\s+/);
       const last = toks[toks.length - 1];
       let options;
-      if (toks.length === 1) options = COMMANDS.filter((c) => c.startsWith(last));
+      if (toks.length === 1) options = COMMANDS.concat(exam ? EXAM_COMMANDS : []).filter((c) => c.startsWith(last));
       else {
         const slash = last.lastIndexOf("/");
         const base = slash >= 0 ? last.slice(0, slash + 1) : "";
@@ -320,9 +467,11 @@
       out = [];
       if (!s.started) intro();
       else {
+        out.push({ room: s.cwd });
         say(world.welcomeBack, "story");
         const step = currentStep();
-        if (step) say("Goal: " + step.goal, "goal");
+        if (exam) say(s.submittedAt ? "Your exam is handed in." : "Your work is just as you left it. Type tasks to see the list.", "goal");
+        else if (step) say("Goal: " + step.goal, "goal");
       }
       return out;
     }
@@ -330,14 +479,36 @@
     return {
       begin, run, complete,
       prompt: () => `${user}@pacifica:${pretty(s.cwd)}$`,
-      goal: () => (currentStep() ? currentStep().goal : "Quest complete! Explore as you like."),
+      goal: () => (exam ? exam.reminder || "Type tasks to see your tasks. answer <n> <text> saves an answer. submit hands it in."
+        : currentStep() ? currentStep().goal : "Quest complete! Explore as you like."),
       chapter: () => { for (let i = s.step; i >= 0; i--) if (world.steps[i] && world.steps[i].chapter) return world.steps[i].chapter; return "Free roam"; },
       progress: () => ({ step: s.step, total: world.steps.length }),
       isComplete: () => s.complete,
       save: () => clone(s),
       history: () => s.history.slice(),
+      exists: (path) => exists(path),
+      world: () => ({ id: world.id, title: world.title || "PacTerminus", exam: !!exam,
+        examTitle: exam ? exam.title : null, minutes: limit ? limit / 60000 : null }),
+      // exam only
+      isSubmitted: () => !!s.submittedAt,
+      elapsed, timeLeft,
+      expire() { out = []; if (exam && !s.submittedAt && timeLeft() <= 0) submit("time"); return out; },
+      record, score,
     };
   }
 
-  root.PacTerminus = { createGame };
+  // Teacher side: replay an exam record into a fresh game and score it.
+  function grade(makeWorld, rec) {
+    const world = makeWorld({ user: rec.user });
+    if (rec.world !== world.id) throw new Error(`record is for ${rec.world}, not ${world.id}`);
+    let t = rec.startedAt || 0;
+    const g = createGame(makeWorld, { user: rec.user, minutes: rec.minutes || undefined, now: () => t });
+    g.begin();
+    for (const e of rec.log || []) { t = e.t; g.run(e.line); }
+    return Object.assign(g.score(), { user: rec.user, world: rec.world, submitted: g.isSubmitted(),
+      submittedHow: rec.submittedHow, minutesUsed: Math.round(g.elapsed() / 6000) / 10,
+      versionMatches: rec.worldVersion === world.version, commands: (rec.log || []).length });
+  }
+
+  root.PacTerminus = { createGame, grade, normalize };
 })(typeof window !== "undefined" ? window : globalThis);

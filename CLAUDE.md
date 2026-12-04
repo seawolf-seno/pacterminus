@@ -21,7 +21,7 @@ Sibling of `omacanvas`/`omadesmos`; installed by `pacos` (Super+5). Fizzy: PacOS
   machine (marker written, `hyprctl reload` called). Package builds.
 - Not yet tested in the pacos VM as a student (gate + reload) or on a Framework.
 - Content from the website mirror; the Drive "charter" couldn't be read (connector auth failed).
-- 0.2.0 (2026-12-03, not yet committed): room pictures for every quest room; exam mode,
+- 0.2.0 (2026-12-03, merged to main and pushed; artifacts, tracker milestone p3-11 and Fizzy #46 updated): room pictures for every quest room; exam mode,
   the Technology Foundations final (`--exam foundations-final`) and the grader. Tested in
   Node and in headless Chromium (the page, pictures, exam clock, hand-in); the window's
   record saving was tested without opening a window. Not yet taken by a student, not

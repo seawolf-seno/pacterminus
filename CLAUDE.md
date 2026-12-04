@@ -42,3 +42,12 @@ Sibling of `omacanvas`/`omadesmos`; installed by `pacos` (Super+5). Fizzy: PacOS
   https://pacterminus-exams.vercel.app (Vercel project `pacterminus-exams`, school team,
   production from branch `exam-site` until it's merged): password gate, file list and a
   run from code to hand-in checked on the live site. Not yet taken by a student.
+- Plus shell and Advanced final (2026-12-03, branch `advanced-shell`): worlds with
+  `shell: "plus"` get pipes, redirection, globs, sort/uniq/cut/find and more; other worlds
+  unchanged. The Advanced CS final ("Night Shift": students audit an AI agent's overnight
+  work, with their own AI) and its key live in the private repo
+  `seawolf-seno/pacterminus-advanced`, which includes this one as a submodule; the exam site
+  now builds from there (`PACTERMINUS_EXTRA`). Tested in Node (40 variants; careful run 100,
+  trusting the agent at most 20) and played in headless Chromium. Production deploy is from
+  the private repo; teacher preview has both exams. Vercel's Git link still points at this
+  repo and must be switched to the private one. Not yet taken by a student or timed.

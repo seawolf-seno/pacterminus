@@ -5,6 +5,13 @@ student needs two things: the site password (the same for the class) and their o
 **exam code** (different for each student). No names go to the site: the student is
 known only by the code, and the code picks their variant of the exam.
 
+Live at **https://pacterminus-exams.vercel.app** (Vercel project `pacterminus-exams` on
+the school team, connected to this GitHub repo). Pushes to `main` deploy it; pushes to
+other branches make previews, which only signed-in team members can open (Vercel
+Authentication is on for previews only, so students meet just the exam password).
+To change the password: Vercel → project → Settings → Environment Variables →
+`EXAM_PASSWORD`, then redeploy.
+
 ## What's in it
 
 - `site/`: the landing page (pick an exam, type a code) and `config.json`, which says

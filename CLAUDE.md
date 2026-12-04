@@ -38,4 +38,7 @@ Sibling of `omacanvas`/`omadesmos`; installed by `pacos` (Super+5). Fizzy: PacOS
   (Vercel middleware), exam codes instead of names, `--roster` and `--keys` in the
   grader, answer keys moved out of git (they're still in the 0.2.0 history). Tested in
   Node (codes, password gate, build has no key, roster grading) and with the built site
-  in headless Chromium on a local server. Not yet deployed or taken by a student.
+  in headless Chromium on a local server. Deployed 2026-12-03 to
+  https://pacterminus-exams.vercel.app (Vercel project `pacterminus-exams`, school team,
+  production from branch `exam-site` until it's merged): password gate, file list and a
+  run from code to hand-in checked on the live site. Not yet taken by a student.

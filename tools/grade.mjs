@@ -5,31 +5,62 @@
 //   node tools/grade.mjs ~/Collected/*.json             summary table
 //   node tools/grade.mjs --detail a.json                every task, answer and hint
 //   node tools/grade.mjs --csv grades.csv ~/Collected/*.json
-import { readFileSync, writeFileSync } from "node:fs";
-import { basename } from "node:path";
+//   node tools/grade.mjs --roster roster.csv ~/Collected/*.json   exam site: codes -> names
+import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
+import { basename, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
+const args = process.argv.slice(2);
+const detail = args.includes("--detail");
+const valueOf = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : null; };
+const csvPath = valueOf("--csv");
+const rosterPath = valueOf("--roster");
+const keysArg = valueOf("--keys");
+const taken = new Set(["--csv", "--roster", "--keys"].map((f) => args.indexOf(f)).filter((i) => i >= 0).map((i) => i + 1));
+const files = args.filter((a, i) => !a.startsWith("--") && !taken.has(i));
+if (!files.length) {
+  console.error("usage: node tools/grade.mjs [--detail] [--csv out.csv] [--roster roster.csv] [--keys dir] record.json ...");
+  process.exit(2);
+}
+
+// Answer keys are kept out of the package and the exam site. They load from --keys DIR,
+// $PACTERMINUS_KEYS, or keys/ next to tools/ in a checkout; before the exams, so each
+// exam picks its key up when it builds its tasks.
+const keysDir = keysArg ? pathToFileURL(resolve(keysArg) + "/")
+  : process.env.PACTERMINUS_KEYS ? pathToFileURL(resolve(process.env.PACTERMINUS_KEYS) + "/")
+  : new URL("../keys/", import.meta.url);
+if (existsSync(keysDir)) for (const f of readdirSync(keysDir).filter((f) => f.endsWith(".js"))) (0, eval)(readFileSync(new URL(f, keysDir), "utf8"));
 const web = new URL("../web/", import.meta.url);
 for (const f of ["engine.js", "world.js", "exam-foundations.js"]) (0, eval)(readFileSync(new URL(f, web), "utf8"));
 const { grade } = globalThis.PacTerminus;
 const WORLDS = globalThis.PacTerminusWorlds;
+const KEYS = globalThis.PacTerminusKeys || {};
 
-const args = process.argv.slice(2);
-const detail = args.includes("--detail");
-const csvAt = args.indexOf("--csv");
-const csvPath = csvAt >= 0 ? args[csvAt + 1] : null;
-const files = args.filter((a, i) => !a.startsWith("--") && !(csvAt >= 0 && i === csvAt + 1));
-if (!files.length) {
-  console.error("usage: node tools/grade.mjs [--detail] [--csv out.csv] record.json ...");
-  process.exit(2);
+// Exam-site records carry a code, not a name. The roster (code,student) stays on the
+// teacher's machine; tools/codes.mjs makes one.
+const roster = new Map();
+if (rosterPath) {
+  for (const line of readFileSync(rosterPath, "utf8").split(/\r?\n/).slice(1)) {
+    const [code, ...name] = line.split(",");
+    if (code && code.trim()) roster.set(code.trim().toUpperCase(), name.join(",").trim().replace(/^"|"$/g, ""));
+  }
 }
+const who = (user) => (roster.size ? (roster.get(String(user).toUpperCase()) || `${user} (not in roster)`) : user);
 
 const rows = [];
 for (const path of files) {
   let rec;
   try { rec = JSON.parse(readFileSync(path, "utf8")); } catch (e) { console.error(`${path}: not readable JSON (${e.message})`); continue; }
   if (rec.kind !== "pacterminus-exam" || !WORLDS[rec.world]) { console.error(`${path}: not a PacTerminus exam record`); continue; }
+  if (!KEYS[rec.world]) {
+    console.error(`No answer key for ${rec.world}. Point the grader at the keys folder: --keys DIR (it needs ${rec.world}.js).`);
+    process.exit(1);
+  }
   const r = grade(WORLDS[rec.world], rec);
   r.file = basename(path);
+  r.code = r.user;
+  r.user = who(r.user);
+  r.startedAt = rec.startedAt ? new Date(rec.startedAt).toLocaleString() : "";
   rows.push(r);
   if (!r.versionMatches) console.error(`${path}: taken on version ${rec.worldVersion} of ${rec.world}; grading with the current version.`);
 }
@@ -37,26 +68,26 @@ rows.sort((a, b) => a.user.localeCompare(b.user));
 
 const pad = (s, n) => String(s).padEnd(n);
 const status = (r) => (r.submitted ? (r.submittedHow === "time" ? "time up" : "submitted") : "NOT submitted");
-console.log(pad("student", 16), pad("exam", 18), pad("score", 10), pad("min", 6), pad("hints", 6), "status");
+console.log(pad("student", 22), pad("exam", 18), pad("score", 10), pad("min", 6), pad("hints", 6), "status");
 for (const r of rows) {
   const hints = r.tasks.reduce((a, t) => a + t.hints, 0);
-  console.log(pad(r.user, 16), pad(r.world, 18), pad(`${r.earned}/${r.total}`, 10), pad(r.minutesUsed, 6), pad(hints, 6), status(r));
+  console.log(pad(r.user, 22), pad(r.world, 18), pad(`${r.earned}/${r.total}`, 10), pad(r.minutesUsed, 6), pad(hints, 6), status(r));
   if (detail) {
     for (const t of r.tasks) {
       const extra = [t.answer != null ? `answer: ${t.answer}` : (t.question ? "no answer" : ""),
         t.expected && t.earned < t.points ? `expected: ${t.expected}` : "", t.hints ? `${t.hints} hint${t.hints > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ");
       console.log(`   ${String(t.n).padStart(2)}. ${pad(`${t.earned}/${t.points}`, 8)} ${t.id}${extra ? "   " + extra : ""}`);
     }
-    console.log(`   ${r.commands} commands typed\n`);
+    console.log(`   ${r.commands} commands typed${r.startedAt ? `, started ${r.startedAt}` : ""}${roster.size ? `, code ${r.code}` : ""}\n`);
   }
 }
 
 if (csvPath) {
   const ids = rows[0] ? rows[0].tasks.map((t) => t.id) : [];
   const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const lines = [["student", "exam", "score", "out_of", "minutes", "status", ...ids.map((i) => "task:" + i), "hints"].map(q).join(",")];
+  const lines = [["student", "code", "started", "exam", "score", "out_of", "minutes", "status", ...ids.map((i) => "task:" + i), "hints"].map(q).join(",")];
   for (const r of rows) {
-    lines.push([r.user, r.world, r.earned, r.total, r.minutesUsed, status(r), ...r.tasks.map((t) => t.earned),
+    lines.push([r.user, r.code, r.startedAt, r.world, r.earned, r.total, r.minutesUsed, status(r), ...r.tasks.map((t) => t.earned),
       r.tasks.reduce((a, t) => a + t.hints, 0)].map(q).join(","));
   }
   writeFileSync(csvPath, lines.join("\n") + "\n");

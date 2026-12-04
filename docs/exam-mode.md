@@ -43,6 +43,9 @@ In a browser instead (for practice, or a machine without the package), open
 **Save results file** button downloads the record. Browsers don't block dev tools
 or page reloads, so use the desktop window for the real exam.
 
+On students' own laptops, use the password-protected exam site instead: see
+[exam-site.md](exam-site.md). Students there use an exam code, not their name.
+
 In a browser, add `&user=<name>` to see that student's variant (handy for checking a
 grade): `web/index.html?world=foundations-final&user=student07`.
 
@@ -54,7 +57,10 @@ omaterminus-grade --detail ~/Collected/*.json             # every task, answer, 
 omaterminus-grade --csv grades.csv ~/Collected/*.json     # for the gradebook
 ```
 
-(From a checkout: `node tools/grade.mjs ...`.) Needs Node. `--detail` shows each
+(From a checkout: `node tools/grade.mjs ...`.) Needs Node, and the answer keys: the
+package doesn't ship them, so pass `--keys DIR` (or set `PACTERMINUS_KEYS`). In a
+checkout the grader finds `keys/` itself. `--roster roster.csv` turns exam-site codes
+back into names. `--detail` shows each
 student's own expected answer next to anything they missed. A record is graded with
 the username inside it, so renaming the file changes nothing; editing the username
 inside it gives a different variant, and the answers stop matching. The summary marks anyone
@@ -74,8 +80,10 @@ who didn't submit, and records taken on an older version of the exam.
   scores zero on those tasks (in 30 test names, 29 had a different combination). But
   the lists the variants are picked from are in this public repo and in
   `/usr/share/omaterminus/web/`, so a determined student who reads the code could work
-  out their own variant. For a high-stakes exam, keep exam worlds in a private repo
-  and install them only for the exam.
+  out their own variant. How tasks are scored is in `keys/`, which is no longer in git
+  (it was in the 0.2.0 commits, so the Foundations key is still in this repo's history).
+  For a high-stakes exam, keep exam worlds and keys in a private repo and install them
+  only for the exam.
 - **Records are plain JSON.** A student who knows the format could edit the log before
   handing it in. The command log makes that hard to fake well, but it isn't signed.
 - **Untested in the pacos VM and on a Framework**, like the quest.
@@ -92,8 +100,9 @@ who didn't submit, and records taken on an older version of the exam.
 
 Copy `web/exam-foundations.js`, change `id`, the map and the `exam.tasks`, add a
 `<script>` line for it in `web/index.html`, and add it to the grader's file list
-(`tools/grade.mjs`), the PKGBUILD, and `test/`. A task is either
-`{ id, points, text, answer: [...] | (normalizedAnswer) => bool, hint }` or
-`{ id, points, text, check: (g) => 0..1, hint }`, where `g.find(id)` lists the paths of
+(`tools/grade.mjs`), the PKGBUILD, `EXAM_FILES` in `tools/build-site.mjs`, and `test/`. The world lists
+each task as `{ id, points, kind: "question" | "files", text, hint }`; its key in
+`keys/<exam>.js` registers `PacTerminusKeys[id] = (variant, consts) => ({ <task id>:
+{ answer: [...] | (normalizedAnswer) => bool, expected } | { check: (g) => 0..1 } })`, where `g.find(id)` lists the paths of
 the tracked file with that `id`, wherever the student moved it. Bump `version`
 whenever you change the map or tasks.

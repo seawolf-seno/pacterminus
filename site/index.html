@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PacTerminus Exams</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="landing">
+<main class="start">
+  <h1>🐺 PacTerminus Exams</h1>
+  <form id="start" autocomplete="off">
+    <fieldset id="exams"><legend>Exam</legend></fieldset>
+    <label for="code">Your exam code (from your teacher)</label>
+    <input id="code" placeholder="ABCD-EFGH" spellcheck="false" autocapitalize="characters" autocorrect="off" maxlength="12" required>
+    <p id="error" class="err" aria-live="polite"></p>
+    <button id="go">Start</button>
+  </form>
+  <p class="dim">Use your own code, not a classmate's: each code gets its own version of the exam.
+  The clock starts when the exam opens. Your work is kept in this browser, so use the same
+  browser if you need to reopen it. When you're done, type <code>submit</code> twice, save your results file
+  and upload it to Canvas.</p>
+</main>
+<script src="site-config.js"></script>
+<script src="codes.js"></script>
+<script src="site.js"></script>
+</body>
+</html>

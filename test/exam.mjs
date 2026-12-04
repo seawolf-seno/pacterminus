@@ -1,9 +1,13 @@
 // Exam mode: takes the Foundations final, checks scoring, hints, the time limit,
 // submit, and that the teacher's replay gives the same score. Run: node test/exam.mjs
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import assert from "node:assert/strict";
 const web = new URL("../web/", import.meta.url);
 for (const f of ["engine.js", "exam-foundations.js"]) (0, eval)(readFileSync(new URL(f, web), "utf8"));
+// The answer key isn't in git (keys/ stays on the teacher's machine); without it there's nothing to grade.
+const KEY = new URL("../keys/foundations-final.js", import.meta.url);
+if (!existsSync(KEY)) { console.log("SKIP exam: no keys/foundations-final.js on this machine"); process.exit(0); }
+(0, eval)(readFileSync(KEY, "utf8"));
 const { createGame, grade } = globalThis.PacTerminus;
 const world = globalThis.PacTerminusWorlds["foundations-final"];
 

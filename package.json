@@ -1,0 +1,10 @@
+{
+  "name": "pacterminus",
+  "private": true,
+  "type": "module",
+  "description": "PacTerminus: the quest (web/, omaterminus.py) and the exam site (site/, middleware.js). No dependencies.",
+  "scripts": {
+    "test": "make test",
+    "build": "node tools/build-site.mjs"
+  }
+}

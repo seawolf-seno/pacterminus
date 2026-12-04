@@ -1,0 +1,9 @@
+body.landing { overflow: auto; }
+.start { max-width: 34rem; margin: 3rem auto; padding: 0 1rem; }
+.start h1 { font-size: 1.6rem; margin-bottom: 1.5rem; }
+.start fieldset { border: 1px solid #444; padding: .75rem 1rem; margin-bottom: 1rem; }
+.start fieldset label { display: block; margin: .3rem 0; }
+.start #code { display: block; font: inherit; font-size: 1.4rem; letter-spacing: .15em; width: 100%;
+  padding: .4rem .6rem; margin: .4rem 0; background: #111; color: inherit; border: 1px solid #555; text-transform: uppercase; }
+.start button { font: inherit; padding: .5rem 1.5rem; margin-top: .5rem; cursor: pointer; }
+.start .dim { margin-top: 2rem; line-height: 1.5; }

@@ -17,7 +17,8 @@ appears on Mr. Knight's desk when it's back.
 
 The same engine runs scored exams: `omaterminus --exam foundations-final [--minutes 45]`
 for the Technology Foundations final, graded with `omaterminus-grade`. See
-[docs/exam-mode.md](docs/exam-mode.md).
+[docs/exam-mode.md](docs/exam-mode.md). The exams also run on a password-protected
+website for students' own laptops: [docs/exam-site.md](docs/exam-site.md).
 
 ## Layout
 
@@ -29,7 +30,9 @@ for the Technology Foundations final, graded with `omaterminus-grade`. See
 - `web/art.js`: the room pictures. `make art` renders them all to `art-out/`.
 - `web/exam-foundations.js`: the Technology Foundations final.
 - `tools/grade.mjs`: the teacher's grader for exam records.
-- `test/`: plays the quest through, takes the exam three ways, checks every picture.
+- `site/`, `middleware.js`, `vercel.json`, `tools/build-site.mjs`, `tools/codes.mjs`: the exam site.
+- `keys/` (not in git): answer keys, on the teacher's machine only.
+- `test/`: plays the quest through, takes the exam three ways, checks every picture and the exam site.
 
 ## Run
 

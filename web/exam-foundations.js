@@ -184,74 +184,50 @@ Good luck. Back up everything.
     });
   }
 
-  // ---- scoring helpers: return 0..1 ----------------------------------------------
-  const inFolder = (g, id, folder) => {
-    const at = g.find(id);
-    return at.length === 1 && at[0].startsWith(folder + "/");
-  };
-  const share = (ids, ok) => ids.filter(ok).length / ids.length;
-
-  const STORIES = Object.keys(STORY_FILES);
-  const PHOTOS = ["photo-pier", "photo-concert", "photo-mud"];
-  const SPAM = ["spam-hoodies", "spam-phone", "spam-click"];
-  const KEEP = ["masthead", "issue", "photo-cover", ...STORIES, ...PHOTOS];
-
-  // `expected` is only for the teacher's grade sheet.
+  // What students see. How each task is scored lives in keys/foundations-final.js, which
+  // the grader loads and the site and package never ship.
   const tasksFor = (v) => {
     const fixed = STORY_FILES[v.typo][0];
-    const glassesPath = "/wolf-post/archive/" + v.glasses;
-    const time = new RegExp("^" + v.deadline.replace(":", "\\:") + " ?(pm|p\\.m)?$");
     return [
-      { id: "home-path", points: 5, expected: HOME,
+      { id: "home-path", points: 5, kind: "question",
         text: "Question: what is the full path of your home folder (where README.txt is)? Start it with /.",
-        answer: [HOME],
         hint: "Go home with cd ~, then ask the computer where you are." },
-      { id: "make-stories", points: 5,
+      { id: "make-stories", points: 5, kind: "files",
         text: "Make a folder named stories inside the newsroom.",
-        check: (g) => { const n = g.get(HOME + "/stories"); return !!n && n.type === "dir"; },
         hint: "There's a command that makes folders. Make sure you're in the newsroom first, or use ~ in the name." },
-      { id: "move-stories", points: 20,
+      { id: "move-stories", points: 20, kind: "files",
         text: "Move all four stories (the story-… files) out of the inbox and into stories/. Move them; don't leave copies behind.",
-        check: (g) => share(STORIES, (id) => inFolder(g, id, HOME + "/stories")),
         hint: "Move one file at a time. From the newsroom, the inbox's files are at inbox/<name>." },
-      { id: "move-photos", points: 10,
+      { id: "move-photos", points: 10, kind: "files",
         text: "Move the three new photos (the .jpg files) from the inbox into photos/.",
-        check: (g) => share(PHOTOS, (id) => inFolder(g, id, HOME + "/photos")),
         hint: "Same as the stories, but into photos/. Tab finishes long names for you." },
-      { id: "delete-spam", points: 10,
+      { id: "delete-spam", points: 10, kind: "files",
         text: "Delete the three spam files from the inbox, and nothing else.",
-        check: (g) => (KEEP.every((id) => g.find(id).length) ? share(SPAM, (id) => !g.find(id).length) : 0),
         hint: "Removing is forever here: there's no trash can. Check each name before you press Enter." },
-      { id: "fix-name", points: 10, expected: "stories/" + fixed,
+      { id: "fix-name", points: 10, kind: "files",
         text: `One story's file name is misspelled. Rename it to ${fixed}, and make sure it ends up in stories/.`,
-        check: (g) => {
-          const at = g.find(v.typo);
-          if (at.includes(HOME + "/stories/" + fixed)) return 1;
-          return at.some((p) => p.endsWith("/" + fixed)) ? 0.5 : 0;
-        },
         hint: "The command that moves files also renames them: give it the old name and the new name." },
-      { id: "password", points: 10, expected: v.password,
+      { id: "password", points: 10, kind: "question",
         text: "Question: last year's editor left a note somewhere in the archive that you can't see at first. What password does it give for the print shop?",
-        answer: [v.password],
         hint: "Some names are hidden: they start with a dot. One option for ls shows them." },
-      { id: "deadline", points: 10, expected: v.deadline + " p.m.",
+      { id: "deadline", points: 10, kind: "question",
         text: "Question: the style guide in the archive is long. Without reading all of it, find the print deadline. What time is it?",
-        answer: (a) => time.test(a.replace(/\.$/, "")),
         hint: "grep shows only the lines with a word in them. If it finds nothing, think about upper and lower case." },
-      { id: "send-issue", points: 10,
+      { id: "send-issue", points: 10, kind: "files",
         text: "Send a copy of issue-final.txt to the print shop (/seawolf-campus/print-shop). The original stays in the newsroom.",
-        check: (g) => {
-          const at = g.find("issue");
-          const printed = at.some((p) => p.startsWith("/seawolf-campus/print-shop/"));
-          if (!printed) return 0;
-          return at.includes(HOME + "/issue-final.txt") ? 1 : 0.5;
-        },
         hint: "Copy, don't move. A path that starts with / works from anywhere." },
-      { id: "glasses", points: 10, expected: glassesPath,
+      { id: "glasses", points: 10, kind: "question",
         text: "Question: Mr. Eno lost his reading glasses somewhere in the archive's folders. What is the full path of the folder they're in? Start it with /.",
-        answer: [glassesPath],
         hint: "Look inside each folder of the archive with ls. pwd tells you the full path of where you're standing." },
     ];
+  };
+
+  // The grader's key, when it's loaded, adds check/answer/expected to each task.
+  const withKey = (tasks, v) => {
+    const key = root.PacTerminusKeys && root.PacTerminusKeys["foundations-final"];
+    if (!key) return tasks;
+    const k = key(v, { HOME, STORY_FILES });
+    return tasks.map((t) => Object.assign({}, t, k[t.id]));
   };
 
   const intro = `
@@ -284,7 +260,7 @@ Start by reading README.txt.
       welcomeBack: "Welcome back, tech editor.",
       exam: {
         title: "Technology Foundations Final",
-        tasks: tasksFor(v),
+        tasks: withKey(tasksFor(v), v),
         hints: "counted", // "counted": allowed and reported; "off": no hints
         hintCost: 0, // points taken off per hint used
         minutes: null, // a time limit; the launcher can set one with --minutes

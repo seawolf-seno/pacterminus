@@ -3,3 +3,7 @@ build/
 *.pkg.tar.zst
 __pycache__/
 art-out/
+dist/
+.vercel/
+roster*.csv
+keys/

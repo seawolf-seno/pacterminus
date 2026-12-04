@@ -1,0 +1,6 @@
+{
+  "title": "PacTerminus Exams",
+  "exams": {
+    "foundations-final": { "title": "Technology Foundations Final", "open": true, "minutes": 90 }
+  }
+}

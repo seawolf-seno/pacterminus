@@ -8,7 +8,11 @@ Sibling of `omacanvas`/`omadesmos`; installed by `pacos` (Super+5). Fizzy: PacOS
 - All story text is in `web/world.js`; bump `version` on map/step changes. `make test` after.
 - Room pictures are in `web/art.js`: original pixel art drawn in code, keyed by room path.
   Look at them with `make art`. A new quest room needs a picture (the test checks).
-- Exams (`web/exam-*.js`, docs/exam-mode.md) never write the unlock marker. The student's
+- Exams (`web/exam-*.js`, docs/exam-mode.md) never write the unlock marker.
+- Answer keys live in `keys/` (gitignored: this repo is public). Never commit them;
+  the exam site build and the package must never include them.
+- Exam site (docs/exam-site.md): Vercel, password in `EXAM_PASSWORD`, students known
+  only by exam codes; the code-to-name roster stays on the teacher's machine. The student's
   record is a command log with no score; `tools/grade.mjs` replays it to grade.
 - Real people: only public staff names from the school site (Mr. Knight) and Mr. Eno.
   Never students.
@@ -30,3 +34,8 @@ Sibling of `omacanvas`/`omadesmos`; installed by `pacos` (Super+5). Fizzy: PacOS
 - Foundations exam v2 (2026-12-03): per-student variants from the username (password,
   deadline, glasses folder, note name, misspelled story); the grader rebuilds each
   student's variant. Tested in Node (12 variants score 100; copied answers score 0).
+- Exam site (2026-12-03, branch `exam-site`): Foundations in a browser behind a password
+  (Vercel middleware), exam codes instead of names, `--roster` and `--keys` in the
+  grader, answer keys moved out of git (they're still in the 0.2.0 history). Tested in
+  Node (codes, password gate, build has no key, roster grading) and with the built site
+  in headless Chromium on a local server. Not yet deployed or taken by a student.

@@ -230,7 +230,7 @@
         say(`${exam.title}: ${exam.tasks.length} tasks, do them in any order. Points are in [brackets].`, "dim");
         exam.tasks.forEach((t, i) => {
           say(`${String(i + 1).padStart(2)}. [${t.points}] ${t.text}`, "task");
-          if (t.answer) say(s.answers[t.id] != null ? `      your answer: ${s.answers[t.id]}` : `      (answer with: answer ${i + 1} ...)`, "dim");
+          if (isQuestion(t)) say(s.answers[t.id] != null ? `      your answer: ${s.answers[t.id]}` : `      (answer with: answer ${i + 1} ...)`, "dim");
         });
         say("When you're finished, type submit.", "dim");
         return true;
@@ -239,7 +239,7 @@
         const n = parseInt(args[0], 10);
         const task = exam.tasks[n - 1];
         if (!task) return err(`answer: which task? Example: answer 1 /some/path  (tasks lists them)`), false;
-        if (!task.answer) return err(`answer: task ${n} isn't a question; it's checked by what you do to the files.`), false;
+        if (!isQuestion(task)) return err(`answer: task ${n} isn't a question; it's checked by what you do to the files.`), false;
         const text = args.slice(1).join(" ").trim();
         if (!text) return err(`answer: what's your answer? Example: answer ${n} something`), false;
         s.answers[task.id] = text;
@@ -249,7 +249,7 @@
       submit() {
         if (!confirmSubmit) {
           confirmSubmit = true;
-          const open = exam.tasks.filter((t) => t.answer && s.answers[t.id] == null).map((t) => exam.tasks.indexOf(t) + 1);
+          const open = exam.tasks.filter((t) => isQuestion(t) && s.answers[t.id] == null).map((t) => exam.tasks.indexOf(t) + 1);
           if (open.length) say(`You haven't answered question${open.length > 1 ? "s" : ""} ${open.join(", ")} yet.`, "hint");
           say("Hand in your exam for good? You can't change anything after. Type submit again to confirm.", "hint");
           return true;
@@ -274,6 +274,9 @@
       return true;
     }
 
+    // A question is answered with `answer`; other tasks are judged by the files.
+    const isQuestion = (t) => t.kind === "question" || (!t.kind && !!t.answer);
+
     const elapsed = () => (s.startedAt ? (s.submittedAt || now()) - s.startedAt : 0);
     const timeLeft = () => (limit ? limit - elapsed() : Infinity);
 
@@ -290,9 +293,11 @@
     // Score every task against the current files and saved answers. The student's window
     // never shows this; the teacher's grader replays the log and calls it.
     function score() {
+      let keyMissing = false;
       const tasks = exam.tasks.map((t, i) => {
-        let frac;
-        if (t.answer) {
+        let frac = 0;
+        if (!t.answer && !t.check) keyMissing = true;
+        else if (isQuestion(t)) {
           const given = s.answers[t.id];
           const ok = typeof t.answer === "function" ? (a) => t.answer(normalize(a)) : (a) => t.answer.map(normalize).includes(normalize(a));
           frac = given != null && ok(given) ? 1 : 0;
@@ -302,11 +307,11 @@
         frac = Math.max(0, Math.min(1, frac));
         const hints = s.hints[t.id] || 0;
         const earned = Math.max(0, Math.round((t.points * frac - hints * (exam.hintCost || 0)) * 10) / 10);
-        return { n: i + 1, id: t.id, text: t.text, points: t.points, earned, answer: s.answers[t.id], expected: t.expected, question: !!t.answer, hints };
+        return { n: i + 1, id: t.id, text: t.text, points: t.points, earned, answer: s.answers[t.id], expected: t.expected, question: isQuestion(t), hints };
       });
       const total = tasks.reduce((a, t) => a + t.points, 0);
       const earned = Math.round(tasks.reduce((a, t) => a + t.earned, 0) * 10) / 10;
-      return { earned, total, tasks };
+      return { earned, total, tasks, keyMissing };
     }
 
     // What the exam hands in: the log of commands, not a score. Grading replays it.

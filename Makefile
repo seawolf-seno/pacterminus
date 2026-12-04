@@ -1,9 +1,10 @@
-# `make test` plays the quest and the exam through and checks every picture;
+# `make test` plays the quest and the exam through, checks every picture and the exam site;
 # `make pkg` builds the Arch package; `make art` renders the pictures to art-out/.
 test:
 	node test/playthrough.mjs
 	node test/exam.mjs
 	node test/art.mjs
+	node test/site.mjs
 
 art:
 	node tools/render-art.mjs art-out

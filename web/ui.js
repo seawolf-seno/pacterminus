@@ -4,26 +4,45 @@
 (function () {
   "use strict";
   const host = window.PACTERMINUS || {}; // set by the desktop app: { user, native, world, minutes }
+  // On the exam site (site/), site-config.js sets which exams are open and for how long;
+  // the student is known only by their exam code, and the address can't change the clock.
+  const site = window.PACTERMINUS_SITE || null;
   const params = new URLSearchParams(location.search);
-  const worldId = host.world || params.get("world") || "quest";
-  const minutes = Number(host.minutes || params.get("minutes")) || undefined;
+  const worldId = host.world || params.get("world") || (site ? "" : "quest");
   const $ = (id) => document.getElementById(id);
   const log = $("log"), input = $("input"), screen = $("screen");
 
-  const makeWorld = (window.PacTerminusWorlds || {})[worldId];
-  if (!makeWorld) {
-    log.textContent = `No world called "${worldId}". Ask your teacher.`;
+  function stop(message) {
+    log.textContent = message;
     log.className = "err";
     input.disabled = true;
-    return;
+    if (site) {
+      const a = document.createElement("a");
+      a.href = "./";
+      a.textContent = "Back to the exam list";
+      log.append(document.createElement("br"), a);
+    }
   }
 
+  let siteExam = null, code = null;
+  if (site) {
+    siteExam = (site.exams || {})[worldId];
+    code = window.PacTerminusCodes ? PacTerminusCodes.normalize(params.get("code")) : null;
+    if (!siteExam || !siteExam.open) return stop("That exam isn't open. Ask your teacher.");
+    if (!code) return stop("That exam code doesn't look right. Check it with your teacher.");
+  }
+  const minutes = site ? Number(siteExam.minutes) || undefined
+    : Number(host.minutes || params.get("minutes")) || undefined;
+
+  const makeWorld = (window.PacTerminusWorlds || {})[worldId];
+  if (!makeWorld) return stop(`No world called "${worldId}". Ask your teacher.`);
+
+  // In a browser, ?user=name picks whose variant of an exam to show (for practice).
+  const user = code || host.user || (params.get("user") || "").replace(/[^A-Za-z0-9._-]/g, "") || undefined;
   const SAVE_KEY = worldId === "quest" ? "pacterminus-save"
-    : `pacterminus-save-${worldId}` + (host.user ? "" : "-" + (params.get("user") || ""));
+    : `pacterminus-save-${worldId}` + (host.user ? "" : "-" + (user || ""));
   let save = null;
   try { save = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { /* fresh game */ }
-  // In a browser, ?user=name picks whose variant of an exam to show (for practice).
-  const user = host.user || (params.get("user") || "").replace(/[^A-Za-z0-9._-]/g, "") || undefined;
   const game = PacTerminus.createGame(makeWorld, { user, save, minutes });
   const info = game.world();
   const native = (msg) => { try { window.webkit.messageHandlers.omaterminus.postMessage(msg); return true; } catch (e) { return false; } };
@@ -93,7 +112,7 @@
   function refresh() {
     $("prompt").textContent = game.prompt();
     if (info.exam) {
-      $("chapter").textContent = info.examTitle + (game.isSubmitted() ? " · handed in" : "");
+      $("chapter").textContent = info.examTitle + (code ? " · " + code : "") + (game.isSubmitted() ? " · handed in" : "");
       $("goal").textContent = game.isSubmitted() ? "" : game.goal();
       tick();
     } else {
@@ -134,6 +153,7 @@
     $("done-title").textContent = "Exam handed in";
     $("done-text").textContent = host.native
       ? "Your work is saved. Raise your hand to tell your teacher you're done."
+      : site ? `Save your results file (${worldId}-${user}.json) and upload it to Canvas. Then raise your hand.`
       : "Save your results file and turn it in the way your teacher asked.";
     $("apps").hidden = true;
     $("stay").hidden = true;

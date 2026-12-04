@@ -16,10 +16,11 @@ const valueOf = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i
 const csvPath = valueOf("--csv");
 const rosterPath = valueOf("--roster");
 const keysArg = valueOf("--keys");
-const taken = new Set(["--csv", "--roster", "--keys"].map((f) => args.indexOf(f)).filter((i) => i >= 0).map((i) => i + 1));
+const examsArg = valueOf("--exams");
+const taken = new Set(["--csv", "--roster", "--keys", "--exams"].map((f) => args.indexOf(f)).filter((i) => i >= 0).map((i) => i + 1));
 const files = args.filter((a, i) => !a.startsWith("--") && !taken.has(i));
 if (!files.length) {
-  console.error("usage: node tools/grade.mjs [--detail] [--csv out.csv] [--roster roster.csv] [--keys dir] record.json ...");
+  console.error("usage: node tools/grade.mjs [--detail] [--csv out.csv] [--roster roster.csv] [--keys dir] [--exams dir] record.json ...");
   process.exit(2);
 }
 
@@ -32,6 +33,11 @@ const keysDir = keysArg ? pathToFileURL(resolve(keysArg) + "/")
 if (existsSync(keysDir)) for (const f of readdirSync(keysDir).filter((f) => f.endsWith(".js"))) (0, eval)(readFileSync(new URL(f, keysDir), "utf8"));
 const web = new URL("../web/", import.meta.url);
 for (const f of ["engine.js", "world.js", "exam-foundations.js"]) (0, eval)(readFileSync(new URL(f, web), "utf8"));
+// Exams kept in a private repo: --exams DIR loads every .js file there (its keys come from --keys).
+if (examsArg) {
+  const dir = pathToFileURL(resolve(examsArg) + "/");
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".js")).sort()) (0, eval)(readFileSync(new URL(f, dir), "utf8"));
+}
 const { grade } = globalThis.PacTerminus;
 const WORLDS = globalThis.PacTerminusWorlds;
 const KEYS = globalThis.PacTerminusKeys || {};

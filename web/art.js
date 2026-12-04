@@ -525,7 +525,8 @@
 
   // Draw a room's picture into a 2D context. Returns false when the room has none.
   function draw(ctx, worldId, path, has = () => false) {
-    const name = (ROOMS[worldId] || {})[path];
+    // an exam kept elsewhere (a private repo) can map its rooms to scenes: PacTerminusArtRooms[worldId]
+    const name = (ROOMS[worldId] || (root.PacTerminusArtRooms || {})[worldId] || {})[path];
     if (!name) return false;
     SCENES[name](painter(ctx), { path, has });
     return true;

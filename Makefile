@@ -4,6 +4,7 @@ test:
 	node test/playthrough.mjs
 	node test/exam.mjs
 	node test/art.mjs
+	node test/shell.mjs
 	node test/site.mjs
 
 art:

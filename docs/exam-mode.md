@@ -66,6 +66,18 @@ the username inside it, so renaming the file changes nothing; editing the userna
 inside it gives a different variant, and the answers stop matching. The summary marks anyone
 who didn't submit, and records taken on an older version of the exam.
 
+### Mastery levels
+
+An exam can list its course's learning objectives and tag each task with the ones it
+shows (see "Writing another exam"). Then `--detail` adds a suggested level for each
+objective, the summary ends with a count of the class at each level, and
+`--mastery levels.csv` writes them in OmaMastery's `mastery.csv` format
+(`date,student,objective,level,evidence`). A level comes from the share of that
+objective's points the student earned: all of them Proficient, at least half
+Developing, some Beginning, none Not yet. Extending is left to the teacher. The levels
+are suggestions: review them, then add the rows you agree with to the class's
+`mastery.csv` yourself. The grader never writes to it.
+
 ## Practise before exam day
 
 - `make test` plays a full-marks run, a run with common mistakes, and a timed run.
@@ -106,3 +118,7 @@ each task as `{ id, points, kind: "question" | "files", text, hint }`; its key i
 { answer: [...] | (normalizedAnswer) => bool, expected } | { check: (g) => 0..1 } })`, where `g.find(id)` lists the paths of
 the tracked file with that `id`, wherever the student moved it. Bump `version`
 whenever you change the map or tasks.
+
+For mastery levels, add `exam.objectives: [{ id, title }]`, using the objective ids
+from the course's OmaMastery `plan.toml` (which come from its Canvas assignments), and
+give each task `objectives: [<ids>]`. Every objective should have at least two tasks.

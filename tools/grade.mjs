@@ -6,6 +6,7 @@
 //   node tools/grade.mjs --detail a.json                every task, answer and hint
 //   node tools/grade.mjs --csv grades.csv ~/Collected/*.json
 //   node tools/grade.mjs --roster roster.csv ~/Collected/*.json   exam site: codes -> names
+//   node tools/grade.mjs --mastery levels.csv ~/Collected/*.json  a level per learning objective
 import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -17,10 +18,11 @@ const csvPath = valueOf("--csv");
 const rosterPath = valueOf("--roster");
 const keysArg = valueOf("--keys");
 const examsArg = valueOf("--exams");
-const taken = new Set(["--csv", "--roster", "--keys", "--exams"].map((f) => args.indexOf(f)).filter((i) => i >= 0).map((i) => i + 1));
+const masteryPath = valueOf("--mastery");
+const taken = new Set(["--csv", "--roster", "--keys", "--exams", "--mastery"].map((f) => args.indexOf(f)).filter((i) => i >= 0).map((i) => i + 1));
 const files = args.filter((a, i) => !a.startsWith("--") && !taken.has(i));
 if (!files.length) {
-  console.error("usage: node tools/grade.mjs [--detail] [--csv out.csv] [--roster roster.csv] [--keys dir] [--exams dir] record.json ...");
+  console.error("usage: node tools/grade.mjs [--detail] [--csv out.csv] [--roster roster.csv] [--keys dir] [--exams dir] [--mastery out.csv] record.json ...");
   process.exit(2);
 }
 
@@ -53,6 +55,25 @@ if (rosterPath) {
 }
 const who = (user) => (roster.size ? (roster.get(String(user).toUpperCase()) || `${user} (not in roster)`) : user);
 
+// Mastery: an exam that lists its course's learning objectives (exam.objectives, ids as
+// in OmaMastery's plan.toml) and tags each task with the objectives it shows gets a
+// suggested level per objective, from the share of that objective's points earned:
+// all of them Proficient, at least half Developing, some Beginning, none Not yet.
+// Extending is the teacher's call, and so is every level: these are suggestions to review.
+const LEVELS = ["Not yet", "Beginning", "Developing", "Proficient"];
+function masteryOf(exam, r) {
+  if (!exam || !exam.objectives) return null;
+  const byId = Object.fromEntries(exam.tasks.map((t) => [t.id, t]));
+  return exam.objectives.map((o) => {
+    const tasks = r.tasks.filter((t) => (byId[t.id].objectives || []).includes(o.id));
+    const points = tasks.reduce((a, t) => a + t.points, 0), earned = tasks.reduce((a, t) => a + t.earned, 0);
+    const share = points ? earned / points : 0;
+    const level = !tasks.length ? null : share >= 1 ? 3 : share >= 0.5 ? 2 : share > 0 ? 1 : 0;
+    const met = tasks.filter((t) => t.earned >= t.points).map((t) => t.n);
+    return { id: o.id, title: o.title, level: level == null ? null : LEVELS[level], tasks: tasks.map((t) => t.n), met, earned, points };
+  }).filter((m) => m.level);
+}
+
 const rows = [];
 for (const path of files) {
   let rec;
@@ -67,6 +88,8 @@ for (const path of files) {
   r.code = r.user;
   r.user = who(r.user);
   r.startedAt = rec.startedAt ? new Date(rec.startedAt).toLocaleString() : "";
+  r.day = new Date(rec.startedAt || Date.now()).toISOString().slice(0, 10);
+  r.mastery = masteryOf(WORLDS[rec.world]({ user: rec.user }).exam, r);
   rows.push(r);
   if (!r.versionMatches) console.error(`${path}: taken on version ${rec.worldVersion} of ${rec.world}; grading with the current version.`);
 }
@@ -84,8 +107,37 @@ for (const r of rows) {
         t.expected && t.earned < t.points ? `expected: ${t.expected}` : "", t.hints ? `${t.hints} hint${t.hints > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ");
       console.log(`   ${String(t.n).padStart(2)}. ${pad(`${t.earned}/${t.points}`, 8)} ${t.id}${extra ? "   " + extra : ""}`);
     }
+    if (r.mastery) {
+      console.log("   learning objectives:");
+      for (const m of r.mastery) console.log(`     ${pad(m.level, 11)} ${m.title}   tasks ${m.tasks.join(", ")}: ${m.met.length ? "met " + m.met.join(", ") : "none met"}`);
+    }
     console.log(`   ${r.commands} commands typed${r.startedAt ? `, started ${r.startedAt}` : ""}${roster.size ? `, code ${r.code}` : ""}\n`);
   }
+}
+
+// How the class did on each objective: a count at each level, to plan what to reteach.
+const withMastery = rows.filter((r) => r.mastery);
+if (withMastery.length) {
+  console.log("\nlearning objective" + " ".repeat(40) + LEVELS.map((l) => pad(l, 11)).join(""));
+  for (const m of withMastery[0].mastery) {
+    const counts = LEVELS.map((l) => withMastery.filter((r) => r.mastery.find((x) => x.id === m.id)?.level === l).length);
+    console.log(pad(m.title, 58) + counts.map((c) => pad(c, 11)).join(""));
+  }
+}
+
+// The same rows as OmaMastery's mastery.csv (date,student,objective,level,evidence), to
+// review and then add to the class's file yourself. This never writes to it.
+if (masteryPath) {
+  const q = (v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+  const lines = ["date,student,objective,level,evidence"];
+  for (const r of withMastery) {
+    for (const m of r.mastery) {
+      const evidence = `${r.world} exam: ${m.met.length} of ${m.tasks.length} tasks met (tasks ${m.tasks.join(", ")})`;
+      lines.push([r.day, r.user, m.id, m.level, evidence].map(q).join(","));
+    }
+  }
+  writeFileSync(masteryPath, lines.join("\n") + "\n");
+  console.log(`\nWrote ${masteryPath}: suggested levels to review before adding them to the class's mastery.csv`);
 }
 
 if (csvPath) {

@@ -19,10 +19,11 @@ const rosterPath = valueOf("--roster");
 const keysArg = valueOf("--keys");
 const examsArg = valueOf("--exams");
 const masteryPath = valueOf("--mastery");
-const taken = new Set(["--csv", "--roster", "--keys", "--exams", "--mastery"].map((f) => args.indexOf(f)).filter((i) => i >= 0).map((i) => i + 1));
+const levelsPath = valueOf("--levels");
+const taken = new Set(["--csv", "--roster", "--keys", "--exams", "--mastery", "--levels"].map((f) => args.indexOf(f)).filter((i) => i >= 0).map((i) => i + 1));
 const files = args.filter((a, i) => !a.startsWith("--") && !taken.has(i));
 if (!files.length) {
-  console.error("usage: node tools/grade.mjs [--detail] [--csv out.csv] [--roster roster.csv] [--keys dir] [--exams dir] [--mastery out.csv] record.json ...");
+  console.error("usage: node tools/grade.mjs [--detail] [--csv out.csv] [--roster roster.csv] [--keys dir] [--exams dir] [--mastery out.csv] [--levels schedule.toml] record.json ...");
   process.exit(2);
 }
 
@@ -57,20 +58,31 @@ const who = (user) => (roster.size ? (roster.get(String(user).toUpperCase()) || 
 
 // Mastery: an exam that lists its course's learning objectives (exam.objectives, ids as
 // in OmaMastery's plan.toml) and tags each task with the objectives it shows gets a
-// suggested level per objective, from the share of that objective's points earned:
-// all of them Proficient, at least half Developing, some Beginning, none Not yet.
-// Extending is the teacher's call, and so is every level: these are suggestions to review.
-const LEVELS = ["Not yet", "Beginning", "Developing", "Proficient"];
+// suggested level per objective from the percent of that objective's points earned,
+// with OmaMastery's cutoffs: 100 Extending, 90 Proficient, 80 Developing, 70 Beginning,
+// below that Not yet. --levels ~/Classes/schedule.toml uses that file's [score_levels]
+// instead. Every level is a suggestion for the teacher to review.
+const LEVELS = ["Not yet", "Beginning", "Developing", "Proficient", "Extending"];
+const cutoffs = { Extending: 100, Proficient: 90, Developing: 80, Beginning: 70 };
+if (levelsPath) {
+  let inside = false;
+  for (const line of readFileSync(levelsPath, "utf8").split(/\r?\n/)) {
+    const t = line.replace(/#.*/, "").trim();
+    if (t.startsWith("[")) { inside = t === "[score_levels]"; continue; }
+    const m = inside && t.match(/^"?([A-Za-z ]+?)"?\s*=\s*([\d.]+)$/);
+    if (m && m[1] in cutoffs) cutoffs[m[1]] = Number(m[2]);
+  }
+}
+const levelFor = (percent) => [...LEVELS].reverse().find((l) => l === "Not yet" || percent >= cutoffs[l]);
 function masteryOf(exam, r) {
   if (!exam || !exam.objectives) return null;
   const byId = Object.fromEntries(exam.tasks.map((t) => [t.id, t]));
   return exam.objectives.map((o) => {
     const tasks = r.tasks.filter((t) => (byId[t.id].objectives || []).includes(o.id));
     const points = tasks.reduce((a, t) => a + t.points, 0), earned = tasks.reduce((a, t) => a + t.earned, 0);
-    const share = points ? earned / points : 0;
-    const level = !tasks.length ? null : share >= 1 ? 3 : share >= 0.5 ? 2 : share > 0 ? 1 : 0;
+    const percent = points ? Math.round((earned / points) * 1000) / 10 : 0;
     const met = tasks.filter((t) => t.earned >= t.points).map((t) => t.n);
-    return { id: o.id, title: o.title, level: level == null ? null : LEVELS[level], tasks: tasks.map((t) => t.n), met, earned, points };
+    return { id: o.id, title: o.title, level: tasks.length ? levelFor(percent) : null, percent, tasks: tasks.map((t) => t.n), met, earned, points };
   }).filter((m) => m.level);
 }
 
@@ -109,7 +121,7 @@ for (const r of rows) {
     }
     if (r.mastery) {
       console.log("   learning objectives:");
-      for (const m of r.mastery) console.log(`     ${pad(m.level, 11)} ${m.title}   tasks ${m.tasks.join(", ")}: ${m.met.length ? "met " + m.met.join(", ") : "none met"}`);
+      for (const m of r.mastery) console.log(`     ${pad(m.level, 11)} ${pad(m.percent + "%", 7)}${m.title}   tasks ${m.tasks.join(", ")}: ${m.met.length ? "met " + m.met.join(", ") : "none met"}`);
     }
     console.log(`   ${r.commands} commands typed${r.startedAt ? `, started ${r.startedAt}` : ""}${roster.size ? `, code ${r.code}` : ""}\n`);
   }
@@ -132,7 +144,7 @@ if (masteryPath) {
   const lines = ["date,student,objective,level,evidence"];
   for (const r of withMastery) {
     for (const m of r.mastery) {
-      const evidence = `${r.world} exam: ${m.met.length} of ${m.tasks.length} tasks met (tasks ${m.tasks.join(", ")})`;
+      const evidence = `${r.world} exam: ${m.earned} of ${m.points} points (${m.percent}%), tasks ${m.tasks.join(", ")}; met ${m.met.length ? m.met.join(", ") : "none"}`;
       lines.push([r.day, r.user, m.id, m.level, evidence].map(q).join(","));
     }
   }

@@ -72,10 +72,11 @@ An exam can list its course's learning objectives and tag each task with the one
 shows (see "Writing another exam"). Then `--detail` adds a suggested level for each
 objective, the summary ends with a count of the class at each level, and
 `--mastery levels.csv` writes them in OmaMastery's `mastery.csv` format
-(`date,student,objective,level,evidence`). A level comes from the share of that
-objective's points the student earned: all of them Proficient, at least half
-Developing, some Beginning, none Not yet. Extending is left to the teacher. The levels
-are suggestions: review them, then add the rows you agree with to the class's
+(`date,student,objective,level,evidence`). A level comes from the percent of that objective's
+points the student earned, with OmaMastery's cutoffs: 100 Extending, 90 Proficient, 80
+Developing, 70 Beginning, below that Not yet. `--levels ~/Classes/schedule.toml` uses
+the cutoffs in that file's `[score_levels]` instead. The levels are suggestions: review
+them, then add the rows you agree with to the class's
 `mastery.csv` yourself. The grader never writes to it.
 
 ## Practise before exam day

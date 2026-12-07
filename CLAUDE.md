@@ -51,3 +51,10 @@ Sibling of `omacanvas`/`omadesmos`; installed by `pacos` (Super+5). Fizzy: PacOS
   trusting the agent at most 20) and played in headless Chromium. Production deploy is from
   the private repo; teacher preview has both exams. Vercel's Git link still points at this
   repo and must be switched to the private one. Not yet taken by a student or timed.
+- Mastery levels (2026-12-07): exams can tag tasks with their course's Canvas objectives
+  (OmaMastery `plan.toml` ids); the grader suggests a level per objective with OmaMastery's
+  cutoffs (`--levels ~/Classes/schedule.toml`) and writes `mastery.csv`-format rows
+  (`--mastery`), never the gradebook itself. Foundations: Terminal Fundamentals and Organize
+  Your Digital Life. Advanced v2 (private repo): 9 objectives, 17 tasks. Both finals played
+  in headless Chromium from code to hand-in and graded 100 (Foundations on the live site,
+  Advanced from a local build). Not yet taken by a student or timed.

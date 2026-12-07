@@ -116,4 +116,11 @@ assert.equal(s2.run("hint 2")[0].cls, "err");
 const back = createGame(world, { user: "student01", now, save: best.save() });
 assert.ok(back.isSubmitted());
 assert.equal(back.complete("sub").line, "submit ");
+// Mastery: the tasks are tagged with Technology Foundations' Canvas objectives, two or more each.
+{
+  const ex = world({ user: "student01" }).exam;
+  assert.deepEqual(ex.objectives.map((o) => o.id), ["terminal-fundamentals", "organize-your-digital-life"]);
+  for (const o of ex.objectives) assert.ok(ex.tasks.filter((t) => (t.objectives || []).includes(o.id)).length >= 2, o.id);
+  assert.ok(ex.tasks.every((t) => t.objectives && t.objectives.length), "every task shows an objective");
+}
 console.log("OK: exam scores 100 / 33.3 / 5 / 0 (copied), 12 variants each score 100, replay matches, time limit and submit lock work");

@@ -184,39 +184,47 @@ Good luck. Back up everything.
     });
   }
 
+  // The course's Canvas learning objectives (OmaMastery plan.toml ids) this exam shows.
+  // The course's other objectives (history of technology, AI research, GitHub,
+  // programming) aren't something a file-system exam can show, so they aren't here.
+  const OBJECTIVES = [
+    { id: "terminal-fundamentals", title: "Terminal Fundamentals" },
+    { id: "organize-your-digital-life", title: "Organize Your Digital Life" },
+  ];
+
   // What students see. How each task is scored lives in keys/foundations-final.js, which
   // the grader loads and the site and package never ship.
   const tasksFor = (v) => {
     const fixed = STORY_FILES[v.typo][0];
     return [
-      { id: "home-path", points: 5, kind: "question",
+      { id: "home-path", points: 5, kind: "question", objectives: ["terminal-fundamentals"],
         text: "Question: what is the full path of your home folder (where README.txt is)? Start it with /.",
         hint: "Go home with cd ~, then ask the computer where you are." },
-      { id: "make-stories", points: 5, kind: "files",
+      { id: "make-stories", points: 5, kind: "files", objectives: ["organize-your-digital-life"],
         text: "Make a folder named stories inside the newsroom.",
         hint: "There's a command that makes folders. Make sure you're in the newsroom first, or use ~ in the name." },
-      { id: "move-stories", points: 20, kind: "files",
+      { id: "move-stories", points: 20, kind: "files", objectives: ["organize-your-digital-life"],
         text: "Move all four stories (the story-… files) out of the inbox and into stories/. Move them; don't leave copies behind.",
         hint: "Move one file at a time. From the newsroom, the inbox's files are at inbox/<name>." },
-      { id: "move-photos", points: 10, kind: "files",
+      { id: "move-photos", points: 10, kind: "files", objectives: ["organize-your-digital-life"],
         text: "Move the three new photos (the .jpg files) from the inbox into photos/.",
         hint: "Same as the stories, but into photos/. Tab finishes long names for you." },
-      { id: "delete-spam", points: 10, kind: "files",
+      { id: "delete-spam", points: 10, kind: "files", objectives: ["organize-your-digital-life"],
         text: "Delete the three spam files from the inbox, and nothing else.",
         hint: "Removing is forever here: there's no trash can. Check each name before you press Enter." },
-      { id: "fix-name", points: 10, kind: "files",
+      { id: "fix-name", points: 10, kind: "files", objectives: ["organize-your-digital-life"],
         text: `One story's file name is misspelled. Rename it to ${fixed}, and make sure it ends up in stories/.`,
         hint: "The command that moves files also renames them: give it the old name and the new name." },
-      { id: "password", points: 10, kind: "question",
+      { id: "password", points: 10, kind: "question", objectives: ["terminal-fundamentals"],
         text: "Question: last year's editor left a note somewhere in the archive that you can't see at first. What password does it give for the print shop?",
         hint: "Some names are hidden: they start with a dot. One option for ls shows them." },
-      { id: "deadline", points: 10, kind: "question",
+      { id: "deadline", points: 10, kind: "question", objectives: ["terminal-fundamentals"],
         text: "Question: the style guide in the archive is long. Without reading all of it, find the print deadline. What time is it?",
         hint: "grep shows only the lines with a word in them. If it finds nothing, think about upper and lower case." },
-      { id: "send-issue", points: 10, kind: "files",
+      { id: "send-issue", points: 10, kind: "files", objectives: ["terminal-fundamentals", "organize-your-digital-life"],
         text: "Send a copy of issue-final.txt to the print shop (/seawolf-campus/print-shop). The original stays in the newsroom.",
         hint: "Copy, don't move. A path that starts with / works from anywhere." },
-      { id: "glasses", points: 10, kind: "question",
+      { id: "glasses", points: 10, kind: "question", objectives: ["terminal-fundamentals"],
         text: "Question: Mr. Eno lost his reading glasses somewhere in the archive's folders. What is the full path of the folder they're in? Start it with /.",
         hint: "Look inside each folder of the archive with ls. pwd tells you the full path of where you're standing." },
     ];
@@ -266,6 +274,8 @@ Start by reading README.txt.
         minutes: null, // a time limit; the launcher can set one with --minutes
         reminder: "Type tasks to see the list · answer <n> <text> · hint <n> · submit when you're done",
         ending: ENDING,
+        course: "Technology Foundations",
+        objectives: OBJECTIVES,
       },
     };
   };

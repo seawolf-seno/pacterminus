@@ -28,14 +28,20 @@ To change the password: Vercel → project → Settings → Environment Variable
 
 ## Before the exam
 
-1. Make codes, one per student, and fill in names. Keep this file on your own machine:
-   it's the only place a code turns back into a name.
+1. Give each exam a **prefix** in `site/config.json`: one letter from the code alphabet,
+   different for every exam (`"prefix": "F"`). Its codes start with that letter, and the
+   start page opens the exam the code is for, so a student can't start the wrong one (at
+   the December 2026 finals, one did). The exam page also refuses a code for a different
+   exam. An exam without a prefix is chosen from a list, as before.
+2. Make codes, one per student, and fill in names. Keep this file on your own machine:
+   it's the only place a code turns back into a name. Make new codes whenever you add or
+   change a prefix: older codes don't start with it.
    ```sh
-   node tools/codes.mjs 30 > ~/Exams/roster-foundations.csv
+   node tools/codes.mjs 30 --exam foundations-final > ~/Exams/roster-foundations.csv
    ```
-2. Open the exam in `site/config.json` (`"open": true`, `"minutes": 90`), commit and
+3. Open the exam in `site/config.json` (`"open": true`, `"minutes": 90`), commit and
    push; Vercel redeploys. Close it the same way afterwards.
-3. Hand each student their code on paper. Put the password on the board when you start.
+4. Hand each student their code on paper. Put the password on the board when you start.
 
 ## During
 

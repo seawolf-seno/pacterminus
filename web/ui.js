@@ -30,6 +30,7 @@
     code = window.PacTerminusCodes ? PacTerminusCodes.normalize(params.get("code")) : null;
     if (!siteExam || !siteExam.open) return stop("That exam isn't open. Ask your teacher.");
     if (!code) return stop("That exam code doesn't look right. Check it with your teacher.");
+    if (siteExam.prefix && code[0] !== siteExam.prefix) return stop("That code is for a different exam. Go back and type your code again.");
   }
   const minutes = site ? Number(siteExam.minutes) || undefined
     : Number(host.minutes || params.get("minutes")) || undefined;

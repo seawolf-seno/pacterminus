@@ -32,6 +32,12 @@ the Technology Foundations final ("Last Issue": sort the Wolf Post's newsroom on
   each student removed or replaced, with the time and what they typed, including the
   spam they were asked to delete; `--csv` adds it as a column. Nothing can bring a file
   back during the exam; this is for forgiving a slip by hand.
+- **Commands too fast to type.** Every grading run flags a record with 3 or more commands
+  entered under 0.25 s after a different one (`⚠ … faster than typing`; `--csv` column
+  `too_fast_commands`). Repeating a line with ↑ then Enter doesn't count. At the December
+  2026 finals, students typing never came under 0.43 s; two records had dozens of commands
+  under 0.05 s apart, most likely an AI tool driving the browser or a script. It's a reason
+  to talk to the student, not proof.
 - **No score on the student's screen.** The exam saves the log of what the student
   typed, their answers and hint counts. The teacher's grader replays that log in a
   fresh copy of the exam and scores the result, so a score can't be edited in a file.

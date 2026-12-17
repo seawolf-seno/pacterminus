@@ -76,3 +76,9 @@ Sibling of `omacanvas`/`omadesmos`; installed by `pacos` (Super+5). Fizzy: PacOS
   unchanged. `grade.mjs --removed` lists each student's removed and replaced files with
   times and commands. Tested in Node (asking, cancelling, old records and saves, the
   report); not in a browser or by a student. No undo, by choice.
+  Same branch: exam codes can carry an exam's prefix (`"prefix": "A"` in site/config.json;
+  `tools/codes.mjs N --exam <id>`), and the start page opens the exam the code is for (no
+  list), so nobody starts the wrong exam; the exam page refuses a code for another exam.
+  The grader flags records with commands entered faster than typing (3+ under 0.25 s after
+  a different one). Tested in Node and in headless Chromium on a local build (start page,
+  wrong-exam refusal, rm asking with ↑ Enter, hints, `(empty)`, a reload keeps asking).

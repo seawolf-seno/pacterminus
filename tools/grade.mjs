@@ -8,6 +8,7 @@
 //   node tools/grade.mjs --roster roster.csv ~/Collected/*.json   exam site: codes -> names
 //   node tools/grade.mjs --mastery levels.csv ~/Collected/*.json  a level per learning objective
 //   node tools/grade.mjs --removed ~/Collected/*.json   every file each student removed or replaced
+// Every run also flags a record with commands entered faster than anyone types (see FAST).
 import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -88,6 +89,19 @@ function masteryOf(exam, r) {
   }).filter((m) => m.level);
 }
 
+// Commands entered too fast to have been typed: a different command under FAST_MS after the
+// one before. People typing (and repeating a line with ↑ then Enter, which doesn't count)
+// never came under 430 ms at the December 2026 finals; a tool entering commands came
+// under 50 ms. FAST_FLAG or more of them puts a warning on the record. It's a reason to
+// talk to the student, not proof of anything.
+const FAST_MS = 250, FAST_FLAG = 3;
+function tooFast(log) {
+  let n = 0;
+  for (let i = 1; i < (log || []).length; i++)
+    if (log[i].line !== log[i - 1].line && log[i].t - log[i - 1].t < FAST_MS) n++;
+  return n;
+}
+
 const rows = [];
 for (const path of files) {
   let rec;
@@ -106,6 +120,7 @@ for (const path of files) {
   const built = WORLDS[rec.world]({ user: rec.user });
   r.mastery = masteryOf(built.exam, r);
   r.home = built.home;
+  r.fast = tooFast(rec.log);
   rows.push(r);
   if (!r.versionMatches) console.error(`${path}: taken on version ${rec.worldVersion} of ${rec.world}; grading with the current version.`);
 }
@@ -126,6 +141,7 @@ console.log(pad("student", 22), pad("exam", 18), pad("score", 10), pad("min", 6)
 for (const r of rows) {
   const hints = r.tasks.reduce((a, t) => a + t.hints, 0);
   console.log(pad(r.user, 22), pad(r.world, 18), pad(`${r.earned}/${r.total}`, 10), pad(r.minutesUsed, 6), pad(hints, 6), status(r));
+  if (r.fast >= FAST_FLAG) console.log(`   ⚠ ${r.fast} of ${r.commands} commands came in under ${FAST_MS / 1000} s after a different one: faster than typing. Something may have entered them (an AI tool driving the browser, or a script). Talk to the student before deciding.`);
   if (removed && !detail) { printLost(r); console.log(""); }
   if (detail) {
     for (const t of r.tasks) {
@@ -170,10 +186,10 @@ if (masteryPath) {
 if (csvPath) {
   const ids = rows[0] ? rows[0].tasks.map((t) => t.id) : [];
   const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const lines = [["student", "code", "started", "exam", "score", "out_of", "minutes", "status", ...ids.map((i) => "task:" + i), "hints", "removed_or_replaced"].map(q).join(",")];
+  const lines = [["student", "code", "started", "exam", "score", "out_of", "minutes", "status", ...ids.map((i) => "task:" + i), "hints", "removed_or_replaced", "too_fast_commands"].map(q).join(",")];
   for (const r of rows) {
     lines.push([r.user, r.code, r.startedAt, r.world, r.earned, r.total, r.minutesUsed, status(r), ...r.tasks.map((t) => t.earned),
-      r.tasks.reduce((a, t) => a + t.hints, 0), lostLines(r).join("; ")].map(q).join(","));
+      r.tasks.reduce((a, t) => a + t.hints, 0), lostLines(r).join("; "), r.fast].map(q).join(","));
   }
   writeFileSync(csvPath, lines.join("\n") + "\n");
   console.log(`\nWrote ${csvPath}`);

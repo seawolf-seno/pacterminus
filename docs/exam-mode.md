@@ -16,6 +16,12 @@ the Technology Foundations final ("Last Issue": sort the Wolf Post's newsroom on
 - **Hints are counted.** `hint 3` gives a nudge and records it. The world file sets
   `hints: "off"` to turn them off, and `hintCost` to take points off per hint
   (Foundations: hints on, no cost; your grade sheet shows how many each student used).
+  The first `hint 3` is the task's general nudge. Asking again gives a hint about the
+  student's own work, from the task's `mine(h)`: what's still in the inbox, a copy left
+  behind, a `stories` that's a file, a file that's gone, options not tried yet, folders
+  not looked in. These only point at what the student could see with `ls` or `history`;
+  they never say a task is done or an answer is right, and never name a variant's
+  secrets (`test/hints.mjs` checks 40 variants). Every ask is counted.
 - **No score on the student's screen.** The exam saves the log of what the student
   typed, their answers and hint counts. The teacher's grader replays that log in a
   fresh copy of the exam and scores the result, so a score can't be edited in a file.
@@ -114,7 +120,7 @@ them, then add the rows you agree with to the class's
 Copy `web/exam-foundations.js`, change `id`, the map and the `exam.tasks`, add a
 `<script>` line for it in `web/index.html`, and add it to the grader's file list
 (`tools/grade.mjs`), the PKGBUILD, `EXAM_FILES` in `tools/build-site.mjs`, and `test/`. The world lists
-each task as `{ id, points, kind: "question" | "files", text, hint }`; its key in
+each task as `{ id, points, kind: "question" | "files", text, hint, mine? }`; its key in
 `keys/<exam>.js` registers `PacTerminusKeys[id] = (variant, consts) => ({ <task id>:
 { answer: [...] | (normalizedAnswer) => bool, expected } | { check: (g) => 0..1 } })`, where `g.find(id)` lists the paths of
 the tracked file with that `id`, wherever the student moved it. Bump `version`

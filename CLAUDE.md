@@ -61,3 +61,12 @@ Sibling of `omacanvas`/`omadesmos`; installed by `pacos` (Super+5). Fizzy: PacOS
   Your Digital Life. Advanced v2 (private repo): 9 objectives, 17 tasks. Both finals played
   in headless Chromium from code to hand-in and graded 100 (Foundations on the live site,
   Advanced from a local build). Not yet taken by a student or timed.
+- Hints about the student's own work and an `ls` fix (2026-12-17, branch `ls-empty-folder`,
+  not pushed: held until both finals close, so no class gets different help mid-finals).
+  `ls` in an emptied folder now says `(empty)` instead of "some names may be hidden", which
+  students took to mean their files had vanished. In Foundations, a second `hint <n>`
+  looks at the student's work (see docs/exam-mode.md); the engine remembers folders looked
+  in. Exam `version` not bumped: map, tasks and scoring are unchanged, so in-progress saves
+  and the day's results files still load and grade. Tested in Node (`test/hints.mjs`: 40
+  variants, no secrets, never "done"; Foundations scoring and replay unchanged; an older
+  save still loads). Not yet tried in a browser or by a student.

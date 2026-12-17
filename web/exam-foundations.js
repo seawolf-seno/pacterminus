@@ -192,11 +192,137 @@ Good luck. Back up everything.
     { id: "organize-your-digital-life", title: "Organize Your Digital Life" },
   ];
 
+  // ---- hints about the student's own work ---------------------------------------------
+  // The second `hint <n>` on a task calls its mine(h) (see examHint in engine.js). These only
+  // point at what the student could see for themselves with ls or history: where a file
+  // is, what they haven't tried yet. They never say a task is done or an answer is right,
+  // and they never name anything the task doesn't (the password, the deadline, where the
+  // glasses are). When nothing looks off they say how to check, not "you're done".
+  const INBOX = HOME + "/inbox";
+  const STORIES = HOME + "/stories";
+  const PHOTOS = HOME + "/photos";
+  const PRINT_SHOP = "/seawolf-campus/print-shop";
+  const PHOTO_IDS = { "photo-pier": "photo-pier.jpg", "photo-concert": "photo-concert.jpg", "photo-mud": "photo-mud-pit.jpg" };
+  const SPAM_IDS = { "spam-hoodies": "spam-free-hoodies.txt", "spam-phone": "spam-win-a-phone.txt", "spam-click": "spam-click-here.txt" };
+  const KEEP_NAMES = { masthead: "masthead.txt", issue: "issue-final.txt", "photo-cover": "photo-cover.jpg", ...PHOTO_IDS };
+
+  const nice = (path) => (path === HOME ? "~" : path.startsWith(HOME + "/") ? "~" + path.slice(HOME.length) : path);
+  const folderOf = (path) => path.slice(0, path.lastIndexOf("/")) || "/";
+  const nameOf = (path) => path.slice(path.lastIndexOf("/") + 1);
+  const list = (items) => items.length < 2 ? items.join("") : items.slice(0, -1).join(", ") + " and " + items[items.length - 1];
+  const gone = (name) => `${name} isn't anywhere in the files any more: it was removed, or another file was moved on top of it. Raise your hand and tell your teacher.`;
+  // Every folder named `name`, anywhere.
+  function foldersNamed(h, name) {
+    const found = [];
+    (function walk(node, path) {
+      if (node.type !== "dir") return;
+      for (const [n, c] of Object.entries(node.children)) {
+        if (n === name && c.type === "dir") found.push(path + "/" + n);
+        walk(c, path + "/" + n);
+      }
+    })(h.get("/"), "");
+    return found;
+  }
+  const storiesIsFile = (h) => { const n = h.get(STORIES); return !!n && n.type === "file"; };
+  const STORIES_FILE = "Your ~/stories is a file, not a folder. That happens when a story is moved to stories before the folder exists: mv renames the story to \"stories\" instead. cat ~/stories shows which story it is. Rename it back (mv ~/stories ~/inbox/<its old name>), then make the folder with mkdir.";
+
+  // Files that should all end up in `dest`: what's still in the inbox, copied, elsewhere or gone.
+  function sortHint(h, ids, dest, what) {
+    if (dest === STORIES && storiesIsFile(h)) return STORIES_FILE;
+    if (!h.get(dest)) return `There's no ${nice(dest)} folder yet. Make it first: moving a file to a folder that doesn't exist renames the file instead.`;
+    const left = [], twice = [], astray = [], lost = [];
+    for (const [id, name] of Object.entries(ids)) {
+      const at = h.find(id);
+      if (!at.length) lost.push(name);
+      else if (at.length > 1) twice.push(`${nameOf(at[0])} is in ${list(at.map((p) => nice(folderOf(p)) + "/"))}`);
+      else if (folderOf(at[0]) === INBOX) left.push(nameOf(at[0]));
+      else if (folderOf(at[0]) !== dest) astray.push(`${nameOf(at[0])} is in ${nice(folderOf(at[0]))}/`);
+    }
+    if (lost.length) return gone(lost[0]);
+    if (twice.length) return `${twice[0]}: that's a copy (cp makes copies). Remove the extra one with rm; keep the one in ${nice(dest)}/.`;
+    if (left.length) return `${left.length} ${what}${left.length > 1 ? "s are" : " is"} still in the inbox: ${list(left)}. From the newsroom: mv inbox/<name> ${nice(dest).replace("~/", "")}`;
+    if (astray.length) return `${astray[0]}, not ${nice(dest)}/. mv can move it again.`;
+    return `To check your work yourself: ls ~/inbox, then ls ${nice(dest)}.`;
+  }
+
+  // Which of the student's typed commands match.
+  const typedLike = (h, re) => h.typed.filter((line) => re.test(line));
+
+  const tasksMine = (v) => {
+    const [fixed, misspelled] = STORY_FILES[v.typo];
+    const storyIds = Object.fromEntries(Object.entries(STORY_FILES).map(([id, [good, bad]]) => [id, id === v.typo ? bad : good]));
+    const termFolders = GLASSES.map((spot) => "/wolf-post/archive/" + spot);
+    return {
+      "home-path": (h) => {
+        if (!typedLike(h, /^pwd\b/).length) return "You haven't run pwd yet. cd ~ takes you home; then pwd prints the full path of where you are. Answer 1 with exactly what it prints.";
+        return "When you're home (cd ~), pwd prints the full path. Compare it with your answer letter by letter; tasks shows your saved answer.";
+      },
+      "make-stories": (h) => {
+        if (storiesIsFile(h)) return STORIES_FILE;
+        const elsewhere = foldersNamed(h, "stories").filter((p) => p !== STORIES);
+        if (!h.get(STORIES) && elsewhere.length) return `You made a stories folder at ${nice(elsewhere[0])}. The task wants it inside the newsroom: ~/stories. Make one there; mv can't move folders here, but an empty extra folder does no harm.`;
+        if (!h.get(STORIES)) return "There's no stories folder in the newsroom yet. Go there with cd ~, then use the command that makes a folder.";
+        return "To check your work yourself: ls ~ . A folder shows with / at the end of its name.";
+      },
+      "move-stories": (h) => sortHint(h, storyIds, STORIES, "story file"),
+      "move-photos": (h) => sortHint(h, PHOTO_IDS, PHOTOS, "photo"),
+      "delete-spam": (h) => {
+        for (const [id, name] of Object.entries(KEEP_NAMES)) if (!h.find(id).length) return gone(name);
+        for (const id of Object.keys(STORY_FILES)) if (!h.find(id).length) return gone(storyIds[id]);
+        const left = [], astray = [];
+        for (const [id, name] of Object.entries(SPAM_IDS)) {
+          for (const p of h.find(id)) (folderOf(p) === INBOX ? left : astray).push(folderOf(p) === INBOX ? name : `${nameOf(p)} is in ${nice(folderOf(p))}/`);
+        }
+        if (astray.length) return `${astray[0]}. The task says delete the spam, not move it: rm removes a file.`;
+        if (left.length) return `${left.length} spam file${left.length > 1 ? "s are" : " is"} still in the inbox: ${list(left)}. rm removes one; check the name before you press Enter.`;
+        return "To check your work yourself: ls ~/inbox. Only spam should be gone; nothing else.";
+      },
+      "fix-name": (h) => {
+        if (storiesIsFile(h)) return STORIES_FILE;
+        const at = h.find(v.typo);
+        if (!at.length) return gone(misspelled);
+        const p = at[0];
+        if (nameOf(p) !== fixed) return `No story is named ${fixed} yet. Compare the story names in ${nice(folderOf(p))}/ with ${fixed}, letter by letter. mv renames: mv <old name> <new name>, and the new name can include stories/.`;
+        if (folderOf(p) !== STORIES) return `${fixed} is in ${nice(folderOf(p))}/, not ~/stories/. mv can move it there.`;
+        return "To check your work yourself: ls ~/stories, and compare each name with the task, letter by letter.";
+      },
+      password: (h) => {
+        if (!typedLike(h, /^ls\b.*\s-\w*a/).length) return "You haven't used ls -a yet. Plain ls hides names that start with a dot. Go to the archive and try ls -a there.";
+        if (!typedLike(h, /^cat\b.*(^|[\s/])\.[^\s/.]/).length) return "You've used ls -a. Names starting with a dot are files like any other: cat opens them. Type the dot as part of the name (Tab can finish it).";
+        return "You've opened a hidden file. Read it again for the print shop's password, then answer 7 with just that word.";
+      },
+      deadline: (h) => {
+        const greps = typedLike(h, /^grep\b/);
+        if (!greps.length) return "grep <word> <file> prints only the lines with that word. Try it on the style guide in the archive, with a word you'd expect on the deadline's line.";
+        if (!greps.some((g) => /style-guide/.test(g))) return "Your greps haven't searched style-guide.txt. It's in the archive: from the newsroom, ../archive/style-guide.txt.";
+        if (!greps.some((g) => /\s-i\b/.test(g))) return "grep matches upper and lower case exactly, and the style guide writes some words in CAPITALS. grep -i <word> <file> ignores case.";
+        return "Look at the lines grep printed for a time of day. Answer 8 with that time.";
+      },
+      "send-issue": (h) => {
+        const at = h.find("issue");
+        if (!at.length) return gone("issue-final.txt");
+        const home = at.includes(HOME + "/issue-final.txt");
+        const shop = at.filter((p) => folderOf(p) === PRINT_SHOP);
+        if (!home && shop.length) return `issue-final.txt isn't in the newsroom any more: it was moved, not copied. Copy the one in the print shop back to the newsroom with cp.`;
+        if (!home) return `issue-final.txt is in ${nice(folderOf(at[0]))}/. The original belongs in the newsroom: mv can put it back.`;
+        if (!shop.length) return "The print shop doesn't have a copy yet. Copy, don't move: cp <file> <place>. A place that starts with / works from anywhere.";
+        return `To check your work yourself: ls ~ and ls ${PRINT_SHOP}. Both should have the issue.`;
+      },
+      glasses: (h) => {
+        const notYet = termFolders.filter((f) => !h.seen.includes(f)).map((f) => f.replace("/wolf-post/archive/", ""));
+        if (notYet.length === termFolders.length) return "The archive has a folder for each year, and inside each a folder for each term. Look inside each term's folder with ls, for example ls /wolf-post/archive/2023/spring.";
+        if (notYet.length) return `You've looked inside ${termFolders.length - notYet.length} of the archive's ${termFolders.length} term folders. Not yet: ${list(notYet)}. When you find them, cd there and run pwd for the full path.`;
+        return "You've looked in every term folder. Go back to the one with the glasses, cd into it, and run pwd: answer 10 with what it prints.";
+      },
+    };
+  };
+
   // What students see. How each task is scored lives in keys/foundations-final.js, which
   // the grader loads and the site and package never ship.
   const tasksFor = (v) => {
     const fixed = STORY_FILES[v.typo][0];
-    return [
+    const mine = tasksMine(v);
+    return withMine(mine, [
       { id: "home-path", points: 5, kind: "question", objectives: ["terminal-fundamentals"],
         text: "Question: what is the full path of your home folder (where README.txt is)? Start it with /.",
         hint: "Go home with cd ~, then ask the computer where you are." },
@@ -227,8 +353,9 @@ Good luck. Back up everything.
       { id: "glasses", points: 10, kind: "question", objectives: ["terminal-fundamentals"],
         text: "Question: Mr. Eno lost his reading glasses somewhere in the archive's folders. What is the full path of the folder they're in? Start it with /.",
         hint: "Look inside each folder of the archive with ls. pwd tells you the full path of where you're standing." },
-    ];
+    ]);
   };
+  const withMine = (mine, tasks) => tasks.map((t) => (mine[t.id] ? Object.assign(t, { mine: mine[t.id] }) : t));
 
   // The grader's key, when it's loaded, adds check/answer/expected to each task.
   const withKey = (tasks, v) => {

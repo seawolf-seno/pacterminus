@@ -72,7 +72,7 @@
       return { world: world.id, version: world.version, fs: clone(world.fs), cwd: world.home, step: 0,
         complete: false, history: [], started: false,
         // exam only: every command with its time, saved answers, hints asked for
-        log: [], answers: {}, hints: {}, startedAt: null, submittedAt: null };
+        log: [], answers: {}, hints: {}, startedAt: null, submittedAt: null, seen: [] };
     }
 
     // ---- paths -----------------------------------------------------------------
@@ -104,6 +104,12 @@
     const pretty = (path) => (path === world.home || path.startsWith(world.home + "/"))
       ? "~" + path.slice(world.home.length) : path;
     const exists = (path) => !!get(path);
+    // Folders the student has looked in (cd or ls), for hints about their own work.
+    function looked(path) {
+      if (!exam) return;
+      s.seen = s.seen || []; // saves from before this list have none
+      if (!s.seen.includes(path) && s.seen.length < 500) s.seen.push(path);
+    }
 
     // ---- output ----------------------------------------------------------------
     const say = (text, cls) => { for (const line of String(text).split("\n")) out.push({ text: line, cls }); };
@@ -117,6 +123,7 @@
         const node = get(target);
         if (!node) return err(`ls: ${target}: nothing here by that name`), false;
         if (node.type === "file") return say(target), true;
+        looked(abs(target));
         const names = Object.keys(node.children).filter((n) => all || !n.startsWith(".")).sort();
         // An emptied folder says so; only a folder that really has hidden names hints at them.
         const hidden = !all && Object.keys(node.children).some((n) => n.startsWith("."));
@@ -131,6 +138,7 @@
         if (node.type !== "dir") return err(`cd: ${target}: that's a file, not a place. Try cat ${target}`), false;
         if (node.locked) return err(node.locked), false;
         s.cwd = abs(target);
+        looked(s.cwd);
         out.push({ room: s.cwd });
         if (node.desc) say(node.desc, "desc");
         return true;
@@ -525,9 +533,17 @@
       const n = parseInt(args[0], 10);
       const task = exam.tasks[n - 1];
       if (!task) return err("hint: which task? Example: hint 3  (each hint is noted for your teacher)"), false;
-      s.hints[task.id] = (s.hints[task.id] || 0) + 1;
-      say(task.hint || "No hint for this one. Read the task again slowly.", "hint");
-      say("(Hint noted for your teacher.)", "dim");
+      const asked = s.hints[task.id] = (s.hints[task.id] || 0) + 1;
+      // The first hint is the task's general nudge. Asking again, a task can look at the
+      // student's own work (task.mine): only what they could see with ls or history, never
+      // whether the task is done or an answer is right; the key isn't in the page anyway.
+      let mine = null;
+      if (asked > 1 && typeof task.mine === "function") {
+        try { mine = task.mine(hintView()); } catch (e) { mine = null; }
+      }
+      say(mine || task.hint || "No hint for this one. Read the task again slowly.", "hint");
+      if (asked === 1 && typeof task.mine === "function") say(`(Hint noted for your teacher. Type hint ${n} again for a hint about your own work.)`, "dim");
+      else say("(Hint noted for your teacher.)", "dim");
       return true;
     }
 
@@ -625,6 +641,9 @@
       return found;
     }
     const api = { get, exists, abs, find, home: world.home, cwd: () => s.cwd };
+    // What a hint may look at: the student's files, what they typed, where they've looked.
+    const hintView = () => ({ get, exists, find, home: world.home, cwd: s.cwd,
+      typed: s.log.map((e) => e.line), seen: (s.seen || []).slice(), answered: (id) => s.answers[id] != null });
 
     function startStep() {
       const step = currentStep();

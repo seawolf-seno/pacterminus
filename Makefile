@@ -5,6 +5,7 @@ test:
 	node test/exam.mjs
 	node test/art.mjs
 	node test/shell.mjs
+	node test/hints.mjs
 	node test/site.mjs
 
 art:

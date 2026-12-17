@@ -7,6 +7,9 @@
 //   node tools/grade.mjs --csv grades.csv ~/Collected/*.json
 //   node tools/grade.mjs --roster roster.csv ~/Collected/*.json   exam site: codes -> names
 //   node tools/grade.mjs --mastery levels.csv ~/Collected/*.json  a level per learning objective
+//   node tools/grade.mjs --class ~/Classes/<class> --mastery review.csv ...
+//       mastery rows named and checked against OmaMastery's class (roster.toml, plan.toml);
+//       review them, then add with tools/mastery.mjs add review.csv --class ...
 //   node tools/grade.mjs --removed ~/Collected/*.json   every file each student removed or replaced
 //   node tools/grade.mjs --collect foundations-final --roster roster.csv ...
 //       download every record handed in on the exam site (exams with "collect") into
@@ -20,6 +23,7 @@ import { homedir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { createInterface } from "node:readline/promises";
 import { siteSettings, fetchResults, clearResults } from "./results.mjs";
+import { readClass, parseCsv, csvLine, problems } from "./classes.mjs";
 
 const args = process.argv.slice(2);
 const detail = args.includes("--detail");
@@ -34,10 +38,11 @@ const levelsPath = valueOf("--levels");
 const collectExam = valueOf("--collect");
 const intoArg = valueOf("--into");
 const siteEnv = valueOf("--site-env");
-const taken = new Set(["--csv", "--roster", "--keys", "--exams", "--mastery", "--levels", "--collect", "--into", "--site-env"].map((f) => args.indexOf(f)).filter((i) => i >= 0).map((i) => i + 1));
+const classDir = valueOf("--class");
+const taken = new Set(["--csv", "--roster", "--keys", "--exams", "--mastery", "--levels", "--collect", "--into", "--site-env", "--class"].map((f) => args.indexOf(f)).filter((i) => i >= 0).map((i) => i + 1));
 const files = args.filter((a, i) => !a.startsWith("--") && !taken.has(i));
 if (!files.length && !collectExam) {
-  console.error("usage: node tools/grade.mjs [--collect exam [--into dir] [--site-env file] [--delete|--keep]] [--detail] [--removed] [--csv out.csv] [--roster roster.csv] [--keys dir] [--exams dir] [--mastery out.csv] [--levels schedule.toml] [record.json ...]");
+  console.error("usage: node tools/grade.mjs [--collect exam [--into dir] [--site-env file] [--delete|--keep]] [--detail] [--removed] [--csv out.csv] [--roster roster.csv] [--keys dir] [--exams dir] [--mastery out.csv] [--levels schedule.toml] [--class ~/Classes/<class>] [record.json ...]");
   process.exit(2);
 }
 
@@ -84,9 +89,8 @@ const KEYS = globalThis.PacTerminusKeys || {};
 // teacher's machine; tools/codes.mjs makes one.
 const roster = new Map();
 if (rosterPath) {
-  for (const line of readFileSync(rosterPath, "utf8").split(/\r?\n/).slice(1)) {
-    const [code, ...name] = line.split(",");
-    if (code && code.trim()) roster.set(code.trim().toUpperCase(), name.join(",").trim().replace(/^"|"$/g, ""));
+  for (const [code, name] of parseCsv(readFileSync(rosterPath, "utf8")).slice(1)) {
+    if (code && code.trim()) roster.set(code.trim().toUpperCase(), String(name || "").trim());
   }
 }
 const who = (user) => (roster.size ? (roster.get(String(user).toUpperCase()) || `${user} (not in roster)`) : user);
@@ -148,7 +152,8 @@ for (const path of files) {
   r.code = r.user;
   r.user = who(r.user);
   r.startedAt = rec.startedAt ? new Date(rec.startedAt).toLocaleString() : "";
-  r.day = new Date(rec.startedAt || Date.now()).toISOString().slice(0, 10);
+  const d = new Date(rec.startedAt || Date.now()); // the exam's local date, as OmaMastery writes them
+  r.day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const built = WORLDS[rec.world]({ user: rec.user });
   r.mastery = masteryOf(built.exam, r);
   r.home = built.home;
@@ -203,16 +208,27 @@ if (withMastery.length) {
 // The same rows as OmaMastery's mastery.csv (date,student,objective,level,evidence), to
 // review and then add to the class's file yourself. This never writes to it.
 if (masteryPath) {
-  const q = (v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
   const lines = ["date,student,objective,level,evidence"];
+  const out = [];
   for (const r of withMastery) {
     for (const m of r.mastery) {
       const evidence = `${r.world} exam: ${m.earned} of ${m.points} points (${m.percent}%), tasks ${m.tasks.join(", ")}; met ${m.met.length ? m.met.join(", ") : "none"}`;
-      lines.push([r.day, r.user, m.id, m.level, evidence].map(q).join(","));
+      out.push({ date: r.day, student: r.user, objective: m.id, level: m.level, evidence, code: r.code });
+      lines.push(csvLine([r.day, r.user, m.id, m.level, evidence]));
     }
   }
-  writeFileSync(masteryPath, lines.join("\n") + "\n");
+  writeFileSync(masteryPath, lines.join("\n") + "\n", { mode: 0o600 });
   console.log(`\nWrote ${masteryPath}: suggested levels to review before adding them to the class's mastery.csv`);
+  // --class: the same names and objective ids as OmaMastery's class, or say which don't match.
+  if (classDir) {
+    const klass = readClass(classDir);
+    const names = new Set(klass.students), ids = new Set(klass.objectives);
+    const strangers = [...new Set(out.filter((x) => !names.has(x.student)).map((x) => x.code))];
+    const unknown = [...new Set(out.filter((x) => !ids.has(x.objective)).map((x) => x.objective))];
+    if (strangers.length) console.log(`⚠ ${strangers.length} student${strangers.length === 1 ? "" : "s"} not named as in ${classDir}/roster.toml (codes ${strangers.join(", ")}). Fix the name in the roster CSV (or make codes with tools/codes.mjs --class) and grade again.`);
+    if (unknown.length) console.log(`⚠ objectives not in ${classDir}/plan.toml: ${unknown.join(", ")}. The exam's objective ids must be the class's.`);
+    if (!problems(klass, out).length) console.log(`Every row matches ${classDir}. After review: node tools/mastery.mjs add ${masteryPath} --class ${classDir}`);
+  }
 }
 
 if (csvPath) {

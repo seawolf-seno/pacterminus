@@ -101,3 +101,10 @@ Sibling of `omacanvas`/`omadesmos`; installed by `pacos` (Super+5). Fizzy: PacOS
   /api/results still need the password or token, the page may reach only its own site. Not on: needs an Upstash
   store linked to the project and `TEACHER_TOKEN`, after a check of the school's data rules.
   Never run against real Upstash. Live progress (goal 2 of the plan) not built.
+- Mastery rows match OmaMastery (2026-12-17): `codes.mjs --class ~/Classes/<class>` names codes
+  as the class's `roster.toml`; `grade.mjs --class` checks the `--mastery` rows' names and
+  objective ids against the class and dates them by the exam's local day (was UTC);
+  `tools/mastery.mjs add` checks every reviewed row, then appends to the class's `mastery.csv`
+  as OmaMastery does (header, written beside and renamed, owner-only, no repeats). OmaLocker's
+  `send-levels` takes it from there. Tested in Node on a fictional class (`test/mastery.mjs`);
+  not yet on a real class folder or read back by the OmaMastery app.

@@ -98,9 +98,23 @@ objective, the summary ends with a count of the class at each level, and
 (`date,student,objective,level,evidence`). A level comes from the percent of that objective's
 points the student earned, with OmaMastery's cutoffs: 100 Extending, 90 Proficient, 80
 Developing, 70 Beginning, below that Not yet. `--levels ~/Classes/schedule.toml` uses
-the cutoffs in that file's `[score_levels]` instead. The levels are suggestions: review
-them, then add the rows you agree with to the class's
-`mastery.csv` yourself. The grader never writes to it.
+the cutoffs in that file's `[score_levels]` instead. The levels are suggestions, and the
+grader never writes to the class's files. To get them into OmaMastery (and from there,
+with OmaLocker's `send-levels`, into each student's Locker):
+
+1. **Name students as the class does.** `mastery.csv` knows a student by their name in the
+   class's `roster.toml`, so make the exam roster from it:
+   `node tools/codes.mjs --exam foundations-final --class ~/Classes/<class> > ~/Exams/roster.csv`
+   (a code for every student, named exactly as there).
+2. **Grade with the class:** add `--class ~/Classes/<class> --mastery ~/Exams/levels.csv`.
+   The rows use the exam's local date and OmaMastery's quoting, and the grader says whether
+   every student and objective id matches the class; a student who doesn't is named by code.
+3. **Review** `levels.csv`: change any level you disagree with, delete rows you don't want.
+4. **Add them:** `node tools/mastery.mjs add ~/Exams/levels.csv --class ~/Classes/<class>`.
+   Every row is checked first (name in `roster.toml`, objective in `plan.toml`, a real
+   level, a date); if one is wrong nothing is added. Rows already there aren't added
+   twice. It appends the way OmaMastery does (written beside the file and renamed,
+   owner-only), so OmaMastery shows them at once.
 
 ## Practise before exam day
 

@@ -8,6 +8,7 @@ test:
 	node test/hints.mjs
 	node test/site.mjs
 	node test/results.mjs
+	node test/mastery.mjs
 
 art:
 	node tools/render-art.mjs art-out

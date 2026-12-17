@@ -36,6 +36,7 @@ mkdirSync(dist);
 for (const f of ["engine.js", "art.js", "ui.js", "style.css", "codes.js"]) copyFileSync(at("web/" + f), new URL(f, dist));
 for (const x of exams) copyFileSync(x.src, new URL(x.name, dist));
 for (const f of ["index.html", "site.js", "site.css"]) copyFileSync(at("site/" + f), new URL(f, dist));
+// "collect": true sends each record to /api/results on hand-in (api/, docs/exam-site.md).
 // Prefixes: one letter from the code alphabet, a different one for every exam.
 (0, eval)(readFileSync(at("web/codes.js"), "utf8"));
 const seen = {};
@@ -45,7 +46,7 @@ for (const [id, e] of Object.entries(config.exams)) {
   if (seen[e.prefix]) throw new Error(`site config: ${id} and ${seen[e.prefix]} share the prefix ${e.prefix}`);
   seen[e.prefix] = id;
 }
-const shown = { ...config, exams: Object.fromEntries(Object.entries(open).map(([id, e]) => [id, { title: e.title, open: true, minutes: e.minutes, ...(e.prefix ? { prefix: e.prefix } : {}) }])) };
+const shown = { ...config, exams: Object.fromEntries(Object.entries(open).map(([id, e]) => [id, { title: e.title, open: true, minutes: e.minutes, ...(e.prefix ? { prefix: e.prefix } : {}), ...(e.collect ? { collect: true } : {}) }])) };
 writeFileSync(new URL("site-config.js", dist), `window.PACTERMINUS_SITE = ${JSON.stringify(shown, null, 1)};\n`);
 
 // play.html: the game page with the site's scripts instead of the quest's.

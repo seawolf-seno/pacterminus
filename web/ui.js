@@ -161,7 +161,43 @@
     $("save-results").hidden = !!host.native;
     $("done").hidden = false;
     if (!host.native) $("save-results").focus();
+    if (collect) sendResults();
   }
+
+  // Exams with "collect" send the record to the site when handed in, so the teacher has it
+  // without a Canvas upload (api/results.js). If it can't get through, the page keeps trying
+  // while it's open (and again when it's reopened), and the Save button is the backup.
+  const collect = !!(site && siteExam.collect && !host.native);
+  const SENT_KEY = SAVE_KEY + "-sent";
+  let retry = null, sending = false;
+  const sent = () => { try { return localStorage.getItem(SENT_KEY) === "yes"; } catch (e) { return false; } };
+  function sayResults(text, saveLabel) {
+    $("done-text").textContent = text;
+    $("save-results").textContent = saveLabel;
+  }
+  async function sendResults() {
+    clearTimeout(retry);
+    if (sent()) return sayResults("Your teacher has your results. Raise your hand to tell them you're done.", "Save a copy (optional)");
+    if (sending) return;
+    sending = true;
+    sayResults("Sending your results to your teacher…", "Save results file");
+    let res = null;
+    try {
+      res = await fetch("/api/results", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(game.record()), cache: "no-store" });
+    } catch (e) { /* no connection */ }
+    sending = false;
+    if (res && res.ok) {
+      try { localStorage.setItem(SENT_KEY, "yes"); } catch (e) { /* shown below anyway */ }
+      return sayResults("Your teacher has your results. Raise your hand to tell them you're done.", "Save a copy (optional)");
+    }
+    const why = res ? ((await res.json().catch(() => ({}))).error || `error ${res.status}`) : "";
+    if (res && res.status >= 400 && res.status < 500 && ![408, 429].includes(res.status)) {
+      return sayResults(`Your results couldn't be sent: ${why} Save your results file (${worldId}-${user}.json), upload it to Canvas and tell your teacher.`, "Save results file");
+    }
+    sayResults(`Your results haven't reached your teacher yet${res ? "" : " (no connection)"}. Keep this page open: it keeps trying. Or save your results file and upload it to Canvas.`, "Save results file");
+    retry = setTimeout(sendResults, 15000);
+  }
+  if (collect) addEventListener("online", () => { if (game.isSubmitted()) sendResults(); });
   $("stay").addEventListener("click", () => { $("done").hidden = true; input.focus(); });
   $("save-results").addEventListener("click", () => {
     const blob = new Blob([JSON.stringify(game.record(), null, 1)], { type: "application/json" });

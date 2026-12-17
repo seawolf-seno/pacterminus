@@ -8,10 +8,18 @@
 //   node tools/grade.mjs --roster roster.csv ~/Collected/*.json   exam site: codes -> names
 //   node tools/grade.mjs --mastery levels.csv ~/Collected/*.json  a level per learning objective
 //   node tools/grade.mjs --removed ~/Collected/*.json   every file each student removed or replaced
+//   node tools/grade.mjs --collect foundations-final --roster roster.csv ...
+//       download every record handed in on the exam site (exams with "collect") into
+//       ~/Collected/<exam>/ (or --into DIR), grade them with any files given, list the
+//       roster's codes with no record, then offer to delete them from the site
+//       (--delete: without asking; --keep: leave them). See tools/results.mjs.
 // Every run also flags a record with commands entered faster than anyone types (see FAST).
-import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
-import { basename, resolve } from "node:path";
+import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, chmodSync } from "node:fs";
+import { basename, resolve, join } from "node:path";
+import { homedir } from "node:os";
 import { pathToFileURL } from "node:url";
+import { createInterface } from "node:readline/promises";
+import { siteSettings, fetchResults, clearResults } from "./results.mjs";
 
 const args = process.argv.slice(2);
 const detail = args.includes("--detail");
@@ -23,11 +31,35 @@ const keysArg = valueOf("--keys");
 const examsArg = valueOf("--exams");
 const masteryPath = valueOf("--mastery");
 const levelsPath = valueOf("--levels");
-const taken = new Set(["--csv", "--roster", "--keys", "--exams", "--mastery", "--levels"].map((f) => args.indexOf(f)).filter((i) => i >= 0).map((i) => i + 1));
+const collectExam = valueOf("--collect");
+const intoArg = valueOf("--into");
+const siteEnv = valueOf("--site-env");
+const taken = new Set(["--csv", "--roster", "--keys", "--exams", "--mastery", "--levels", "--collect", "--into", "--site-env"].map((f) => args.indexOf(f)).filter((i) => i >= 0).map((i) => i + 1));
 const files = args.filter((a, i) => !a.startsWith("--") && !taken.has(i));
-if (!files.length) {
-  console.error("usage: node tools/grade.mjs [--detail] [--removed] [--csv out.csv] [--roster roster.csv] [--keys dir] [--exams dir] [--mastery out.csv] [--levels schedule.toml] record.json ...");
+if (!files.length && !collectExam) {
+  console.error("usage: node tools/grade.mjs [--collect exam [--into dir] [--site-env file] [--delete|--keep]] [--detail] [--removed] [--csv out.csv] [--roster roster.csv] [--keys dir] [--exams dir] [--mastery out.csv] [--levels schedule.toml] [record.json ...]");
   process.exit(2);
+}
+
+// --collect: records handed in on the exam site, saved here first so the teacher keeps a copy.
+let collected = [], settings = null;
+if (collectExam) {
+  try {
+    settings = siteSettings(siteEnv);
+    collected = await fetchResults(settings, collectExam);
+  } catch (e) {
+    console.error(`Couldn't collect ${collectExam}: ${e.message}`);
+    process.exit(1);
+  }
+  const into = resolve(intoArg || join(homedir(), "Collected", collectExam));
+  mkdirSync(into, { recursive: true, mode: 0o700 });
+  for (const { record } of collected) {
+    const path = join(into, `${String(record.user).replace(/[^A-Z0-9-]/g, "")}.json`);
+    writeFileSync(path, JSON.stringify(record, null, 1), { mode: 0o600 });
+    chmodSync(path, 0o600);
+    if (!files.includes(path)) files.push(path);
+  }
+  console.log(`Collected ${collected.length} record${collected.length === 1 ? "" : "s"} for ${collectExam} from ${settings.site} into ${into}\n`);
 }
 
 // Answer keys are kept out of the package and the exam site. They load from --keys DIR,
@@ -193,4 +225,27 @@ if (csvPath) {
   }
   writeFileSync(csvPath, lines.join("\n") + "\n");
   console.log(`\nWrote ${csvPath}`);
+}
+
+// Who hasn't handed in (by the roster), then the records come off the site once they're safe here.
+if (collectExam) {
+  if (roster.size) {
+    const have = new Set(rows.map((r) => String(r.code).toUpperCase()));
+    const missing = [...roster].filter(([code]) => !have.has(code));
+    console.log(missing.length ? `\nNo record yet from ${missing.length} in the roster:\n` + missing.map(([code, name]) => `   ${pad(name || "(no name)", 22)} ${code}`).join("\n")
+      : "\nEveryone in the roster has a record.");
+  }
+  if (collected.length) {
+    let remove = args.includes("--delete");
+    if (!remove && !args.includes("--keep") && process.stdin.isTTY) {
+      const rl = createInterface({ input: process.stdin, output: process.stdout });
+      remove = !/^n/i.test((await rl.question(`\nDelete these ${collected.length} records from the exam site now? Copies are in ~/Collected. [Y/n] `)).trim());
+      rl.close();
+    }
+    if (remove) {
+      // only the codes saved here, so a record that came in meanwhile waits for the next --collect
+      for (const { record } of collected) await clearResults(settings, collectExam, record.user);
+      console.log(`Deleted ${collected.length} record${collected.length === 1 ? "" : "s"} from the site.`);
+    } else console.log(`\nThe records stay on the site (they go by themselves 30 days after the first hand-in). To delete them: node tools/results.mjs clear ${collectExam} --all`);
+  }
 }

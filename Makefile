@@ -7,6 +7,7 @@ test:
 	node test/shell.mjs
 	node test/hints.mjs
 	node test/site.mjs
+	node test/results.mjs
 
 art:
 	node tools/render-art.mjs art-out

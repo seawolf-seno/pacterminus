@@ -1,6 +1,7 @@
 // Password gate for the exam site on Vercel (Routing Middleware). Every request needs
 // the password in EXAM_PASSWORD, a sensitive environment variable on the project.
 // The browser asks once and remembers it for the visit; any username works.
+// The teacher's grader reaches /api/ with TEACHER_TOKEN instead (Authorization: Bearer).
 export const config = { matcher: "/:path*" };
 
 const REALM = 'Basic realm="PacTerminus Exams", charset="UTF-8"';
@@ -29,8 +30,13 @@ export default function middleware(request) {
   if (!password) {
     return new Response("The exam site isn't open yet.", { status: 503, headers: { "Cache-Control": "no-store" } });
   }
-  const given = passwordFrom(request.headers.get("authorization"));
-  if (given !== null && sameText(given, password)) {
+  const auth = request.headers.get("authorization");
+  const given = passwordFrom(auth);
+  const teacher = process.env.TEACHER_TOKEN;
+  const [scheme, token] = String(auth || "").split(" ");
+  const isTeacher = !!teacher && scheme === "Bearer" && !!token && sameText(token, teacher)
+    && new URL(request.url).pathname.startsWith("/api/");
+  if (isTeacher || (given !== null && sameText(given, password))) {
     // let the request through to the site (what next() from @vercel/functions returns)
     return new Response(null, { headers: { "x-middleware-next": "1" } });
   }

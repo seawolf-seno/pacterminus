@@ -118,7 +118,9 @@
         if (!node) return err(`ls: ${target}: nothing here by that name`), false;
         if (node.type === "file") return say(target), true;
         const names = Object.keys(node.children).filter((n) => all || !n.startsWith(".")).sort();
-        if (!names.length) say(all ? "(empty)" : "(nothing you can see — some names may be hidden)", "dim");
+        // An emptied folder says so; only a folder that really has hidden names hints at them.
+        const hidden = !all && Object.keys(node.children).some((n) => n.startsWith("."));
+        if (!names.length) say(hidden ? "(nothing you can see — some names are hidden)" : "(empty)", "dim");
         for (const n of names) say(node.children[n].type === "dir" ? n + "/" : n, node.children[n].type === "dir" ? "dir" : "file");
         return true;
       },

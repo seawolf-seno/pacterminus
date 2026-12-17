@@ -49,4 +49,14 @@ assert.deepEqual(lines(q, "echo hi > x.txt"), ["ERR echo: command not found. Typ
 assert.ok(!q.exists("/h/x.txt"));
 assert.deepEqual(lines(q, "grep -v 9101 a.csv"), ["1,9101", "1,9101"], "Foundations grep ignores -v as before");
 assert.deepEqual(lines(q, "man wc"), ["ERR man: no manual for wc"]);
-console.log("OK: plus shell pipes, saves, wildcards and tools; other worlds unchanged");
+// ls in an emptied folder says (empty); it mentions hidden names only when there are some
+const e = play();
+const dimLs = (c) => e.run(c).filter((x) => x.text != null).map((x) => x.text);
+e.run("mkdir empty");
+assert.deepEqual(dimLs("ls empty"), ["(empty)"], "an empty folder isn't 'hidden'");
+e.run("rm .hid/e.tmp");
+assert.deepEqual(dimLs("ls .hid"), ["(empty)"], "a folder emptied by the student says (empty)");
+e.run("mkdir onlyhidden"); e.run("cp b.tmp onlyhidden/.secret");
+assert.deepEqual(dimLs("ls onlyhidden"), ["(nothing you can see — some names are hidden)"]);
+assert.deepEqual(dimLs("ls -a onlyhidden"), [".secret"]);
+console.log("OK: plus shell pipes, saves, wildcards and tools; other worlds unchanged; ls says (empty) for empty folders");

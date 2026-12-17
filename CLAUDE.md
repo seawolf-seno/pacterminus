@@ -89,7 +89,7 @@ Sibling of `omacanvas`/`omadesmos`; installed by `pacos` (Super+5). Fizzy: PacOS
   `(empty)` for emptied folders, hints about their own work, asking before rm, the
   removed-files report, exam-by-code, the too-fast flag. Both exams closed afterwards.
   Still not tested in the desktop window, the pacos VM or on a Framework.
-- Results straight to the teacher (2026-12-17, branch `results-direct`, not merged): exams
+- Results straight to the teacher (2026-12-17, merged to main and deployed; off until set up): exams
   with `"collect": true` send the record to `/api/results` on hand-in (Vercel Function;
   first record per code wins; no score, key or name on the server; reading and clearing
   need `TEACHER_TOKEN`), and `grade.mjs --collect <exam>` downloads, grades, lists missing
@@ -97,6 +97,7 @@ Sibling of `omacanvas`/`omadesmos`; installed by `pacos` (Super+5). Fizzy: PacOS
   (`test/results.mjs`: the rules, the middleware's teacher token, the Redis REST calls against
   a stand-in, hand-in to `--collect` over HTTP on `tools/serve-site.mjs`) and in headless
   Chromium on that local server (sends with the browser's cached password; site down: the
-  exam goes on, the page says so, retries and gets through). Not deployed: needs an Upstash
+  exam goes on, the page says so, retries and gets through). Live site checked: every page and
+  /api/results still need the password or token, the page may reach only its own site. Not on: needs an Upstash
   store linked to the project and `TEACHER_TOKEN`, after a check of the school's data rules.
   Never run against real Upstash. Live progress (goal 2 of the plan) not built.

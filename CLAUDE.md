@@ -82,3 +82,10 @@ Sibling of `omacanvas`/`omadesmos`; installed by `pacos` (Super+5). Fizzy: PacOS
   The grader flags records with commands entered faster than typing (3+ under 0.25 s after
   a different one). Tested in Node and in headless Chromium on a local build (start page,
   wrong-exam refusal, rm asking with ↑ Enter, hints, `(empty)`, a reload keeps asking).
+- December finals given (2026-12-17) on the exam site: the Technology Foundations final
+  (8 students) and the Advanced final v2 (6 students), the first time students took
+  PacTerminus exams. Results came in as files uploaded to Canvas and were graded with
+  `tools/grade.mjs`. What students ran into led to the changes above, now on main and live:
+  `(empty)` for emptied folders, hints about their own work, asking before rm, the
+  removed-files report, exam-by-code, the too-fast flag. Both exams closed afterwards.
+  Still not tested in the desktop window, the pacos VM or on a Framework.

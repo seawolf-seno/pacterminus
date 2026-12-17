@@ -33,7 +33,7 @@ for (const n of [2, 3, 6]) assert.match(mine(g, n), /Your ~\/stories is a file, 
 // Copies, strays, deleted keepers, a moved issue, grep without -i, ls -a then cat.
 g = start("hints-c");
 for (const l of ["mkdir stories", "cp inbox/story-retreat.txt stories", "mv inbox/photo-pier.jpg .",
-  "rm masthead.txt", "mv issue-final.txt /seawolf-campus/print-shop", "ls -a ../archive",
+  "rm masthead.txt", "rm masthead.txt", "mv issue-final.txt /seawolf-campus/print-shop", "ls -a ../archive",
   "grep deadline ../archive/style-guide.txt"]) say(g, l);
 assert.match(mine(g, 3), /story-retreat.txt is in ~\/inbox\/ and ~\/stories\/: that's a copy/);
 assert.match(mine(g, 5), /masthead.txt isn't anywhere in the files any more/);
@@ -69,6 +69,7 @@ for (let i = 0; i < 40; i++) {
   g = start(user);
   for (const line of [null, ...steps(v)]) {
     if (line) say(g, line);
+    if (line && line.startsWith("rm ")) say(g, line); // rm asks first: the same line again goes ahead
     for (let n = 1; n <= 10; n++) {
       const text = mine(g, n);
       // hint 10 lists the term folders not looked in yet, the glasses' among them; that it

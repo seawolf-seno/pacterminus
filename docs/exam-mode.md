@@ -22,6 +22,16 @@ the Technology Foundations final ("Last Issue": sort the Wolf Post's newsroom on
   not looked in. These only point at what the student could see with `ls` or `history`;
   they never say a task is done or an answer is right, and never name a variant's
   secrets (`test/hints.mjs` checks 40 variants). Every ask is counted.
+- **Asking before removing** (`askBeforeRemoving: true` in the world's `exam`; Foundations
+  has it on). `rm`, and an `mv` or `cp` that would replace a file, ask first: "rm: remove
+  masthead.txt? There's no undo. To go ahead, type the same command again." The question
+  is the same for every file, so it never hints which files are spam. Typing anything else
+  in between cancels it. The setting is kept in each exam's save and record (`askFirst`),
+  so an exam started before it, and the grader's replay of one, works as it was taken.
+- **What was removed or replaced.** `grade.mjs --removed` (and `--detail`) lists every file
+  each student removed or replaced, with the time and what they typed, including the
+  spam they were asked to delete; `--csv` adds it as a column. Nothing can bring a file
+  back during the exam; this is for forgiving a slip by hand.
 - **No score on the student's screen.** The exam saves the log of what the student
   typed, their answers and hint counts. The teacher's grader replays that log in a
   fresh copy of the exam and scores the result, so a score can't be edited in a file.
@@ -60,6 +70,7 @@ grade): `web/index.html?world=foundations-final&user=student07`.
 ```sh
 omaterminus-grade ~/Collected/*.json                      # one line per student
 omaterminus-grade --detail ~/Collected/*.json             # every task, answer, hint
+omaterminus-grade --removed ~/Collected/*.json            # files each student removed or replaced
 omaterminus-grade --csv grades.csv ~/Collected/*.json     # for the gradebook
 ```
 

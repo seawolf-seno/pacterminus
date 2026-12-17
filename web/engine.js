@@ -67,12 +67,18 @@
       (opts.save.world || "quest") === world.id ? opts.save : fresh(); // 0.1.0 saves have no world: they're quest saves
     let out = [];
     let confirmRestart = false, confirmSubmit = false;
+    // Asking before removing: the line that asked, and whether this line repeats it.
+    let asked = null, again = false, typed = "";
 
     function fresh() {
       return { world: world.id, version: world.version, fs: clone(world.fs), cwd: world.home, step: 0,
         complete: false, history: [], started: false,
         // exam only: every command with its time, saved answers, hints asked for
-        log: [], answers: {}, hints: {}, startedAt: null, submittedAt: null, seen: [] };
+        log: [], answers: {}, hints: {}, startedAt: null, submittedAt: null, seen: [],
+        // exam only: ask before rm or a replacing mv/cp. Kept in the state and the record, so
+        // an exam started before this setting (and its replay) keeps working as it did.
+        askFirst: opts.askFirst !== undefined ? !!opts.askFirst : !!(exam && exam.askBeforeRemoving),
+        lost: [] }; // exam only: every file removed or replaced, for the teacher's report
     }
 
     // ---- paths -----------------------------------------------------------------
@@ -104,6 +110,21 @@
     const pretty = (path) => (path === world.home || path.startsWith(world.home + "/"))
       ? "~" + path.slice(world.home.length) : path;
     const exists = (path) => !!get(path);
+    // Files removed or replaced, with the command that did it (the teacher's report).
+    function lose(path, how) {
+      if (!exam) return;
+      s.lost = s.lost || [];
+      s.lost.push({ t: now(), line: typed, path, how });
+    }
+    // In exams that ask first: true if the student must type the same line again.
+    function askFirst(question) {
+      if (!exam || !s.askFirst || again) return false;
+      asked = typed;
+      say(question + " There's no undo. To go ahead, type the same command again (↑ then Enter).", "hint");
+      return true;
+    }
+    const names = (list) => list.length < 3 ? list.join(" and ") : list.slice(0, -1).join(", ") + " and " + list[list.length - 1];
+
     // Folders the student has looked in (cd or ls), for hints about their own work.
     function looked(path) {
       if (!exam) return;
@@ -163,6 +184,7 @@
         const files = args.filter((a) => !a.startsWith("-"));
         if (!files.length) return err("rm: which file? Example: rm junk.txt"), false;
         let ok = true;
+        const going = [];
         for (const a of files) {
           const node = get(a);
           const { dir, name } = parentOf(a);
@@ -170,7 +192,13 @@
           if (node.fixed || node.keep) { err(`rm: ${a}: ${node.keep || "that's part of Pacifica. Leave it be."}`); ok = false; continue; }
           if (node.type === "dir" && !recursive) { err(`rm: ${a}: is a folder (rm only removes files)`); ok = false; continue; }
           if (node.type === "dir" && hasFixed(node)) { err(`rm: ${a}: let's not demolish the campus.`); ok = false; continue; }
+          going.push({ a, dir, name, node });
+        }
+        // The same question for every file, so it never hints which files matter.
+        if (going.length && askFirst(`rm: remove ${names(going.map((g) => g.a))}?`)) return true;
+        for (const { a, dir, name, node } of going) {
           delete dir.children[name];
+          lose(abs(a) + (node.type === "dir" ? "/" : ""), "removed");
         }
         return ok;
       },
@@ -592,7 +620,7 @@
       return { kind: "pacterminus-exam", format: 1, world: world.id, worldVersion: world.version, user,
         minutes: limit ? limit / 60000 : null, startedAt: s.startedAt, submittedAt: s.submittedAt,
         submittedHow: s.submittedHow || null, lastAt: s.log.length ? s.log[s.log.length - 1].t : s.startedAt,
-        answers: clone(s.answers), hints: clone(s.hints), log: clone(s.log) };
+        answers: clone(s.answers), hints: clone(s.hints), log: clone(s.log), askFirst: !!s.askFirst };
     }
 
     function hasFixed(node) {
@@ -623,6 +651,8 @@
       const existing = destDir.children[destName];
       if (existing === node) return err(`${name}: ${from} is already there`), false;
       if (existing && (existing.fixed || existing.keep)) return err(`${name}: ${to}: something important already has that name`), false;
+      if (existing && existing.type === "file" && askFirst(`${name}: there's already a file named ${destName} there; ${move ? "moving" : "copying"} ${from} would replace it.`)) return true;
+      if (existing) lose(abs(to) + (dest && dest.type === "dir" ? "/" + destName : ""), `replaced by ${from}`);
       const copy = move ? node : clone(node);
       if (!move) { delete copy.fixed; }
       if (move) delete src.dir.children[src.name];
@@ -701,6 +731,9 @@
       }
       let [cmd, ...args] = tokenize(text);
       if (!cmd) return out;
+      typed = text;
+      again = asked === text; // the same line typed right after the question goes ahead
+      asked = null;
       const first = plus ? (lex(text).find((k) => !k.op) || {}).t : cmd;
       if (first !== "restart") confirmRestart = false;
       if (first !== "submit") confirmSubmit = false;
@@ -774,6 +807,7 @@
       progress: () => ({ step: s.step, total: world.steps.length }),
       isComplete: () => s.complete,
       save: () => clone(s),
+      lost: () => clone(s.lost || []),
       history: () => s.history.slice(),
       exists: (path) => exists(path),
       world: () => ({ id: world.id, title: world.title || "PacTerminus", exam: !!exam,
@@ -791,12 +825,13 @@
     const world = makeWorld({ user: rec.user });
     if (rec.world !== world.id) throw new Error(`record is for ${rec.world}, not ${world.id}`);
     let t = rec.startedAt || 0;
-    const g = createGame(makeWorld, { user: rec.user, minutes: rec.minutes || undefined, now: () => t });
+    // A record from before askFirst existed has none: it replays as it was taken, without asking.
+    const g = createGame(makeWorld, { user: rec.user, minutes: rec.minutes || undefined, now: () => t, askFirst: !!rec.askFirst });
     g.begin();
     for (const e of rec.log || []) { t = e.t; g.run(e.line); }
     return Object.assign(g.score(), { user: rec.user, world: rec.world, submitted: g.isSubmitted(),
       submittedHow: rec.submittedHow, minutesUsed: Math.round(g.elapsed() / 6000) / 10,
-      versionMatches: rec.worldVersion === world.version, commands: (rec.log || []).length });
+      versionMatches: rec.worldVersion === world.version, commands: (rec.log || []).length, lost: g.lost() });
   }
 
   root.PacTerminus = { createGame, grade, normalize };

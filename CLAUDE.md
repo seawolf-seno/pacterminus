@@ -70,3 +70,9 @@ Sibling of `omacanvas`/`omadesmos`; installed by `pacos` (Super+5). Fizzy: PacOS
   and the day's results files still load and grade. Tested in Node (`test/hints.mjs`: 40
   variants, no secrets, never "done"; Foundations scoring and replay unchanged; an older
   save still loads). Not yet tried in a browser or by a student.
+  Same branch: exams with `askBeforeRemoving` (Foundations) ask before `rm` and before an
+  `mv`/`cp` that replaces a file (type the same line again to go ahead; same question for
+  every file). Kept per exam in the save and record, so earlier exams and records replay
+  unchanged. `grade.mjs --removed` lists each student's removed and replaced files with
+  times and commands. Tested in Node (asking, cancelling, old records and saves, the
+  report); not in a browser or by a student. No undo, by choice.

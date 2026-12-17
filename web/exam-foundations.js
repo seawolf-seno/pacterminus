@@ -398,6 +398,7 @@ Start by reading README.txt.
         tasks: withKey(tasksFor(v), v),
         hints: "counted", // "counted": allowed and reported; "off": no hints
         hintCost: 0, // points taken off per hint used
+        askBeforeRemoving: true, // rm, and an mv or cp that replaces a file, ask once first
         minutes: null, // a time limit; the launcher can set one with --minutes
         reminder: "Type tasks to see the list · answer <n> <text> · hint <n> · submit when you're done",
         ending: ENDING,

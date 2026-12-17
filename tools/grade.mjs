@@ -7,12 +7,14 @@
 //   node tools/grade.mjs --csv grades.csv ~/Collected/*.json
 //   node tools/grade.mjs --roster roster.csv ~/Collected/*.json   exam site: codes -> names
 //   node tools/grade.mjs --mastery levels.csv ~/Collected/*.json  a level per learning objective
+//   node tools/grade.mjs --removed ~/Collected/*.json   every file each student removed or replaced
 import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const args = process.argv.slice(2);
 const detail = args.includes("--detail");
+const removed = args.includes("--removed"); // --detail shows it too
 const valueOf = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : null; };
 const csvPath = valueOf("--csv");
 const rosterPath = valueOf("--roster");
@@ -23,7 +25,7 @@ const levelsPath = valueOf("--levels");
 const taken = new Set(["--csv", "--roster", "--keys", "--exams", "--mastery", "--levels"].map((f) => args.indexOf(f)).filter((i) => i >= 0).map((i) => i + 1));
 const files = args.filter((a, i) => !a.startsWith("--") && !taken.has(i));
 if (!files.length) {
-  console.error("usage: node tools/grade.mjs [--detail] [--csv out.csv] [--roster roster.csv] [--keys dir] [--exams dir] [--mastery out.csv] [--levels schedule.toml] record.json ...");
+  console.error("usage: node tools/grade.mjs [--detail] [--removed] [--csv out.csv] [--roster roster.csv] [--keys dir] [--exams dir] [--mastery out.csv] [--levels schedule.toml] record.json ...");
   process.exit(2);
 }
 
@@ -101,18 +103,30 @@ for (const path of files) {
   r.user = who(r.user);
   r.startedAt = rec.startedAt ? new Date(rec.startedAt).toLocaleString() : "";
   r.day = new Date(rec.startedAt || Date.now()).toISOString().slice(0, 10);
-  r.mastery = masteryOf(WORLDS[rec.world]({ user: rec.user }).exam, r);
+  const built = WORLDS[rec.world]({ user: rec.user });
+  r.mastery = masteryOf(built.exam, r);
+  r.home = built.home;
   rows.push(r);
   if (!r.versionMatches) console.error(`${path}: taken on version ${rec.worldVersion} of ${rec.world}; grading with the current version.`);
 }
 rows.sort((a, b) => a.user.localeCompare(b.user));
 
 const pad = (s, n) => String(s).padEnd(n);
+// Files a student removed or replaced, with when and the command, so a slip can be
+// forgiven by hand. Includes what the tasks asked them to remove (spam, temp files).
+const clock = (t) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
+const short = (r, path) => (path.startsWith(r.home + "/") ? "~" + path.slice(r.home.length) : path);
+const lostLines = (r) => r.lost.map((x) => `${clock(x.t)}  ${pad(x.how === "removed" ? "removed" : "replaced", 9)}${short(r, x.path)}${x.how === "removed" ? "" : " (" + x.how + ")"}   typed: ${x.line}`);
+const printLost = (r) => {
+  console.log(r.lost.length ? `   removed or replaced (${r.lost.length}):` : "   removed or replaced: nothing");
+  for (const l of lostLines(r)) console.log("     " + l);
+};
 const status = (r) => (r.submitted ? (r.submittedHow === "time" ? "time up" : "submitted") : "NOT submitted");
 console.log(pad("student", 22), pad("exam", 18), pad("score", 10), pad("min", 6), pad("hints", 6), "status");
 for (const r of rows) {
   const hints = r.tasks.reduce((a, t) => a + t.hints, 0);
   console.log(pad(r.user, 22), pad(r.world, 18), pad(`${r.earned}/${r.total}`, 10), pad(r.minutesUsed, 6), pad(hints, 6), status(r));
+  if (removed && !detail) { printLost(r); console.log(""); }
   if (detail) {
     for (const t of r.tasks) {
       const extra = [t.answer != null ? `answer: ${t.answer}` : (t.question ? "no answer" : ""),
@@ -123,6 +137,7 @@ for (const r of rows) {
       console.log("   learning objectives:");
       for (const m of r.mastery) console.log(`     ${pad(m.level, 11)} ${pad(m.percent + "%", 7)}${m.title}   tasks ${m.tasks.join(", ")}: ${m.met.length ? "met " + m.met.join(", ") : "none met"}`);
     }
+    printLost(r);
     console.log(`   ${r.commands} commands typed${r.startedAt ? `, started ${r.startedAt}` : ""}${roster.size ? `, code ${r.code}` : ""}\n`);
   }
 }
@@ -155,10 +170,10 @@ if (masteryPath) {
 if (csvPath) {
   const ids = rows[0] ? rows[0].tasks.map((t) => t.id) : [];
   const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const lines = [["student", "code", "started", "exam", "score", "out_of", "minutes", "status", ...ids.map((i) => "task:" + i), "hints"].map(q).join(",")];
+  const lines = [["student", "code", "started", "exam", "score", "out_of", "minutes", "status", ...ids.map((i) => "task:" + i), "hints", "removed_or_replaced"].map(q).join(",")];
   for (const r of rows) {
     lines.push([r.user, r.code, r.startedAt, r.world, r.earned, r.total, r.minutesUsed, status(r), ...r.tasks.map((t) => t.earned),
-      r.tasks.reduce((a, t) => a + t.hints, 0)].map(q).join(","));
+      r.tasks.reduce((a, t) => a + t.hints, 0), lostLines(r).join("; ")].map(q).join(","));
   }
   writeFileSync(csvPath, lines.join("\n") + "\n");
   console.log(`\nWrote ${csvPath}`);

@@ -26,6 +26,7 @@ const perfect = (v) => [
     ? `mv inbox/${f.bad} stories/${f.good}` : `mv inbox/${f.good} stories`)),
   "mv inbox/photo-pier.jpg photos", "mv inbox/photo-concert.jpg photos", "mv inbox/photo-mud-pit.jpg photos",
   "rm inbox/spam-free-hoodies.txt inbox/spam-win-a-phone.txt inbox/spam-click-here.txt",
+  "rm inbox/spam-free-hoodies.txt inbox/spam-win-a-phone.txt inbox/spam-click-here.txt", // rm asks first
   "cp issue-final.txt /seawolf-campus/print-shop",
   "cd ../archive", "ls -a", `cat ${v.note}`, `answer 7 ${v.password.toUpperCase()}`,
   "grep deadline style-guide.txt", "grep -i deadline style-guide.txt", `answer 8 ${v.deadline} p.m.`,
@@ -81,6 +82,7 @@ play(shaky, [
   "mv inbox/story-chaple.txt stories", // moved, name not fixed
   "mv inbox/photo-pier.jpg photos",
   "rm inbox/spam-click-here.txt inbox/photo-mud-pit.jpg", // deletes a photo too
+  "rm inbox/spam-click-here.txt inbox/photo-mud-pit.jpg", // (rm asks first)
   "mv issue-final.txt /seawolf-campus/print-shop", // moved, not copied
   "answer 8 deadline", `answer 8 ${variant(shakyUser).deadline}`, // changed answer
   "restart",
@@ -96,6 +98,44 @@ assert.equal(shaky.record().answers.deadline, variant(shakyUser).deadline);
 assert.ok(shaky.score().tasks.length === 10 && !shaky.isSubmitted(), "restart refused");
 assert.equal(grade(world, shaky.record()).earned, 33.3, "replay matches");
 assert.ok(!grade(world, shaky.record()).submitted);
+
+// ---- asking before removing or replacing ---------------------------------------------
+const lines = (game, l) => game.run(l).filter((e) => e.text != null).map((e) => e.text).join("\n");
+const careful = createGame(world, { user: "student05", now });
+careful.begin();
+const asked = lines(careful, "rm inbox/spam-click-here.txt");
+assert.match(asked, /^rm: remove inbox\/spam-click-here.txt\? There's no undo\. To go ahead, type the same command again/);
+assert.ok(careful.exists("/wolf-post/newsroom/inbox/spam-click-here.txt"), "asking removes nothing");
+// The question is the same for a file that matters, so it never hints which files are spam.
+assert.equal(lines(careful, "rm masthead.txt").replace("masthead.txt", "X"), asked.replace("inbox/spam-click-here.txt", "X"));
+lines(careful, "ls"); // anything else in between: it asks again
+assert.match(lines(careful, "rm masthead.txt"), /There's no undo/);
+assert.equal(lines(careful, "rm masthead.txt"), "", "the same line again goes ahead");
+assert.ok(!careful.exists("/wolf-post/newsroom/masthead.txt"));
+// mv or cp onto a file that exists asks; onto a new name or into a folder doesn't.
+lines(careful, "mkdir stories");
+assert.equal(lines(careful, "mv inbox/photo-concert.jpg photos"), "");
+assert.equal(lines(careful, "mv inbox/photo-mud-pit.jpg photos/mud.jpg"), "");
+assert.match(lines(careful, "cp inbox/photo-pier.jpg photos/photo-cover.jpg"), /already a file named photo-cover.jpg there; copying .* would replace it/);
+assert.equal(lines(careful, "cp inbox/photo-pier.jpg photos/photo-cover.jpg"), "");
+// The teacher's report: every file removed or replaced, with the command and time.
+const lost = grade(world, careful.record()).lost;
+assert.deepEqual(lost.map((x) => [x.path, x.how, x.line]), [
+  ["/wolf-post/newsroom/masthead.txt", "removed", "rm masthead.txt"],
+  ["/wolf-post/newsroom/photos/photo-cover.jpg", "replaced by inbox/photo-pier.jpg", "cp inbox/photo-pier.jpg photos/photo-cover.jpg"],
+]);
+assert.ok(lost.every((x) => typeof x.t === "number"));
+// A record from before asking existed (no askFirst) replays as it was taken: one rm removes.
+const before = createGame(world, { user: "student06", now, askFirst: false });
+before.begin();
+play(before, ["rm inbox/spam-click-here.txt"]);
+const old = before.record(); delete old.askFirst;
+assert.ok(!before.exists("/wolf-post/newsroom/inbox/spam-click-here.txt"));
+assert.deepEqual(grade(world, old).lost.map((x) => x.path), ["/wolf-post/newsroom/inbox/spam-click-here.txt"], "old records replay without asking");
+// A save from before asking existed keeps going without asking.
+const oldSave = before.save(); delete oldSave.askFirst;
+const resumed = createGame(world, { user: "student06", now, save: oldSave });
+assert.equal(lines(resumed, "rm inbox/spam-free-hoodies.txt"), "");
 
 // ---- time limit ------------------------------------------------------------------
 const timed = createGame(world, { user: "student03", now, minutes: 1 });
@@ -123,4 +163,4 @@ assert.equal(back.complete("sub").line, "submit ");
   for (const o of ex.objectives) assert.ok(ex.tasks.filter((t) => (t.objectives || []).includes(o.id)).length >= 2, o.id);
   assert.ok(ex.tasks.every((t) => t.objectives && t.objectives.length), "every task shows an objective");
 }
-console.log("OK: exam scores 100 / 33.3 / 5 / 0 (copied), 12 variants each score 100, replay matches, time limit and submit lock work");
+console.log("OK: exam scores 100 / 33.3 / 5 / 0 (copied), 12 variants each score 100, replay matches, rm and replacing ask first (old records and saves don't), removed files reported, time limit and submit lock work");
